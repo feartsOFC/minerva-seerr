@@ -33,6 +33,7 @@ function pedido(limite) {
       <div style="grid-column: span 2"><small>GÊNERO</small><b class="longo">{{ j.generos or '—' }}</b></div>
       <div style="grid-column: span 2"><small>COLEÇÃO DE ORIGEM</small><b class="longo">{{ j.versoes[0].colecao if j.versoes else '—' }}</b></div>
     </div>
+    {% if r36s %}<p class="r36s-jogo"><b>R36S</b> · {% if r36s.nivel == 'parcial' %}<em>roda só parte dos jogos desta plataforma</em>{% else %}roda{% endif %} · pasta <b>{{ r36s.pasta }}</b>{% if r36s.dica %} · {{ r36s.dica }}{% endif %}</p>{% endif %}
     {% if j.sinopse %}<p class="sinopse">{{ j.sinopse }}</p>{% endif %}
     <p class="fonte">{% if j.meta_fonte == 'igdb' and j.nome_fonte %}DADOS: IGDB · “{{ j.nome_fonte }}”{% if j.meta_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}{% elif not j.sinopse %}SEM SINOPSE (IGDB DESLIGADO OU JOGO NÃO ENCONTRADO){% endif %}</p>
   </div>
@@ -54,7 +55,7 @@ function pedido(limite) {
       <label class="versao{% if grande %} grande{% endif %}" {% if grande %}title="Passa do limite por pedido"{% endif %}>
         <input type="radio" name="versao" value="{{ v.chave }}" data-tam="{{ v.tamanho }}" {% if v.chave == j.principal and not grande %}checked{% endif %} {% if grande %}disabled{% endif %}>
         <span class="nome">{{ v.rotulo }}{% if v.tipo != 'jogo' %}<span class="tag {{ v.tipo }}">{{ {'demo':'DEMO','beta':'BETA','bonus':'BONUS'}[v.tipo] }}</span>{% endif %}
-          <small>{% for a in v.arquivos %}{{ a.nome }}{% if not loop.last %} + {% endif %}{% endfor %}</small></span>
+          <small>{% for a in v.arquivos %}{{ a.nome }}{% if not loop.last %} + {% endif %}{% endfor %}{% if v.dependencias %} · leva junto {% for a in v.dependencias %}{{ a.nome }}{% if not loop.last %} + {% endif %}{% endfor %}{% endif %}</small></span>
         <span class="tam">{{ v.tamanho|tamanho }}{% if v.arquivos|length > 1 %} · {{ v.arquivos|length }} DISCOS{% endif %}</span>
       </label>
       {% endfor %}

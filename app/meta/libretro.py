@@ -33,7 +33,11 @@ def _get(url: str, timeout: int = 30) -> bytes:
         return r.read()
 
 
-def lista(repo: str, pasta_cache: str, baixar=_get) -> list[str]:
+def _get_lista(url: str) -> bytes:
+    return _get(url, timeout=120)  # árvore grande (FBNeo: 31 mil itens, ~3 MB) passa dos 30 s
+
+
+def lista(repo: str, pasta_cache: str, baixar=_get_lista) -> list[str]:
     """Nomes (sem .png) das capas do sistema. Cache em disco; em falha de rede usa o cache velho."""
     if repo in _cache_mem and time.time() - _cache_mem[repo][0] < VALIDADE:
         return _cache_mem[repo][1]

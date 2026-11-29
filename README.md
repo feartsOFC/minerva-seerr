@@ -42,8 +42,19 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 
 ## Coleções
 
-Padrão: Redump Xbox 360 e PS2, No-Intro SNES e N64 (BigEndian), mais as DLCs e os title updates do Xbox 360.
+Padrão: Redump Xbox 360 e PS2, No-Intro SNES e N64 (BigEndian), mais as DLCs e os title updates do Xbox 360, e os
+consoles do **R36S** (lista `R36S` em `app/config.py`): Atari 2600/5200/7800, NES, Master System, Mega Drive, Sega CD,
+32X, Game Boy/Color/Advance, Game Gear, Neo Geo Pocket/Color, WonderSwan/Color, PC Engine/CD, PlayStation, MSX/MSX2,
+Nintendo DS, PSP, Dreamcast, Saturn, **Arcade** (FinalBurn Neo, separado em Neo Geo, CPS1, CPS2, CPS3 e o resto) e
+**DOS/ScummVM** (eXoDOS e eXoScummVM). PICO-8 não existe no Minerva.
 `MINERVA_COLECOES` no `.env` troca a lista (separada por `;`; `*` = as ~1.050 coleções do índice).
+
+## Aba R36S
+
+Mostra só o que roda no R36S original (RK3326, 1 GB, ArkOS). As plataformas marcadas com `~` (N64, DS, PSP,
+Dreamcast, Saturn) rodam só parte dos jogos. Cada plataforma mostra a pasta do cartão do ArkOS e o que fazer com o
+arquivo (os de CD vêm em `.zip` e precisam ser descompactados ou convertidos para `.chd`). A lista fica em
+`app/catalog/r36s.py`.
 
 ## Rodando rápido
 

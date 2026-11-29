@@ -1,7 +1,9 @@
 """Catálogo: plataformas, jogos (agrupados) e versões, em cima das tabelas do indexador."""
+import os
 import re
 import sqlite3
 
+from . import arcade
 from .titles import analisar, chave_titulo, peso_versao
 
 ESQUEMA = """
@@ -41,7 +43,9 @@ CREATE TABLE IF NOT EXISTS metadados (
 );
 """
 COLUNAS_ARQUIVO = {"jogo_id": "INTEGER", "versao_chave": "TEXT", "versao_rotulo": "TEXT", "regiao": "TEXT",
-                   "revisao": "TEXT", "disco": "TEXT", "tipo": "TEXT"}
+                   "revisao": "TEXT", "disco": "TEXT", "tipo": "TEXT",
+                   # arcade: nome de verdade (DAT), ordem da versão (0 = pai) e dependências ("kof98,neogeo")
+                   "descricao": "TEXT", "ordem": "INTEGER", "requer": "TEXT"}
 
 # Nome amigável, selo e id de plataforma no IGDB. Sistemas fora da lista usam o nome derivado.
 CONHECIDAS = {
@@ -62,7 +66,48 @@ CONHECIDAS = {
     "Nintendo - Nintendo DS": ("Nintendo DS", "NDS", 20),
     "Sega - Mega Drive - Genesis": ("Mega Drive", "MD", 29),
     "Sega - Dreamcast": ("Dreamcast", "DC", 23),
+    "Sega - Saturn": ("Saturn", "SAT", 32),
+    "Sega - Master System - Mark III": ("Master System", "SMS", 64),
+    "Sega - Mega CD & Sega CD": ("Sega CD", "SCD", 78),
+    "Sega - 32X": ("32X", "32X", 30),
+    "Sega - Game Gear": ("Game Gear", "GG", 35),
+    "Atari - Atari 2600": ("Atari 2600", "2600", 59),
+    "Atari - Atari 5200": ("Atari 5200", "5200", 66),
+    "Atari - Atari 7800": ("Atari 7800", "7800", 60),
+    "SNK - NeoGeo Pocket": ("Neo Geo Pocket", "NGP", 119),
+    "SNK - NeoGeo Pocket Color": ("Neo Geo Pocket Color", "NGPC", 120),
+    "Bandai - WonderSwan": ("WonderSwan", "WS", 57),
+    "Bandai - WonderSwan Color": ("WonderSwan Color", "WSC", 123),
+    "NEC - PC Engine - TurboGrafx-16": ("PC Engine", "PCE", 86),
+    "NEC - PC Engine CD & TurboGrafx CD": ("PC Engine CD", "PCECD", 150),
+    "Microsoft - MSX": ("MSX", "MSX", 27),
+    "Microsoft - MSX2": ("MSX2", "MSX2", 53),
+    "Arcade - Neo Geo": ("Neo Geo", "NEOGEO", 79),
+    "Arcade - Capcom CPS1": ("CPS1", "CPS1", 52),
+    "Arcade - Capcom CPS2": ("CPS2", "CPS2", 52),
+    "Arcade - Capcom CPS3": ("CPS3", "CPS3", 52),
+    "Arcade - FinalBurn Neo": ("Arcade", "ARC", 52),
+    "eXo - DOS": ("DOS", "DOS", 13),
+    "eXo - ScummVM": ("ScummVM", "SCUMM", None),
 }
+# Repositório do libretro-thumbnails quando o nome não é o sistema com "_" no lugar de espaço.
+LIBRETRO = {
+    "Atari - Atari 2600": "Atari_-_2600",
+    "Atari - Atari 5200": "Atari_-_5200",
+    "Atari - Atari 7800": "Atari_-_7800",
+    "Sega - Mega CD & Sega CD": "Sega_-_Mega-CD_-_Sega_CD",
+    "SNK - NeoGeo Pocket": "SNK_-_Neo_Geo_Pocket",
+    "SNK - NeoGeo Pocket Color": "SNK_-_Neo_Geo_Pocket_Color",
+    "NEC - PC Engine - TurboGrafx-16": "NEC_-_PC_Engine_-_TurboGrafx_16",
+    "NEC - PC Engine CD & TurboGrafx CD": "NEC_-_PC_Engine_CD_-_TurboGrafx-CD",
+    **{s: "FBNeo_-_Arcade_Games" for s, _ in arcade.SISTEMAS},
+    arcade.SISTEMA_PADRAO: "FBNeo_-_Arcade_Games",
+    "eXo - DOS": "DOS",
+    "eXo - ScummVM": "ScummVM",
+}
+# Coleções com mais de um sistema dentro: (nome da coleção) → [(sistema, regex do caminho)]. O resto fica fora.
+EXO = [("eXo - DOS", "/eXoDOS/Full Release/eXo/eXoDOS/"), ("eXo - ScummVM", "/eXoScummVM/eXo/eXoScummVM/")]
+FBNEO = "FinalBurn Neo"
 # Coleções de complementos: os arquivos NÃO viram jogos, ficam presos ao jogo-base (DLC e title updates).
 COMPLEMENTOS = re.compile(r"\((Digital|Title Updates)\)$")
 TIPOS_COMPLEMENTO = ("dlc", "update")
@@ -96,7 +141,7 @@ def garantir_plataforma(con, sistema: str) -> int:
         return r[0]
     nome, curto, igdb = CONHECIDAS.get(sistema, (sistema.split(" - ")[-1], sistema.split(" - ")[-1][:5].upper(), None))
     cur = con.execute("INSERT INTO plataformas(sistema, nome, curto, libretro_repo, igdb_id) VALUES(?,?,?,?,?)",
-                      (sistema, nome, curto, sistema.replace(" ", "_"), igdb))
+                      (sistema, nome, curto, LIBRETRO.get(sistema, sistema.replace(" ", "_")), igdb))
     return cur.lastrowid
 
 
@@ -104,6 +149,10 @@ def reconstruir(con, colecao_id: int):
     """Analisa todos os arquivos da coleção, cria/atualiza os jogos e grava a versão em cada arquivo."""
     preparar(con)
     (nome,) = con.execute("SELECT nome FROM colecoes WHERE id=?", (colecao_id,)).fetchone()
+    if nome == FBNEO:
+        return _reconstruir_fbneo(con, colecao_id)
+    if nome == "eXo":
+        return _reconstruir_exo(con, colecao_id)
     pid = garantir_plataforma(con, sistema_de(nome))
     con.execute("UPDATE colecoes SET plataforma_id=? WHERE id=?", (pid, colecao_id))
     if not COMPLEMENTOS.search(nome):
@@ -189,9 +238,9 @@ def ligar_complementos(con, plataforma_id: int):
                         "tipo=? WHERE id=?", linhas)
 
 
-def _reconstruir_jogos(con, colecao_id: int, pid: int):
-
-    arquivos = con.execute("SELECT id, nome FROM arquivos WHERE colecao_id=?", (colecao_id,)).fetchall()
+def _reconstruir_jogos(con, colecao_id: int, pid: int, arquivos=None):
+    if arquivos is None:
+        arquivos = con.execute("SELECT id, nome FROM arquivos WHERE colecao_id=?", (colecao_id,)).fetchall()
     por_jogo: dict = {}
     for aid, nome_arq in arquivos:
         a = analisar(nome_arq)
@@ -209,18 +258,98 @@ def _reconstruir_jogos(con, colecao_id: int, pid: int):
     atualizar_resumos(con, pid)
 
 
+def _reconstruir_exo(con, colecao_id: int):
+    """eXo: só os jogos do eXoDOS (versão completa) e do eXoScummVM; pacotes de idioma, mídia e utilitários ficam fora."""
+    arqs = con.execute("SELECT id, nome, caminho FROM arquivos WHERE colecao_id=?", (colecao_id,)).fetchall()
+    con.execute("UPDATE arquivos SET jogo_id=NULL, tipo=NULL WHERE colecao_id=?", (colecao_id,))
+    for sistema, trecho in EXO:
+        pid = garantir_plataforma(con, sistema)
+        _reconstruir_jogos(con, colecao_id, pid, [(i, n) for i, n, c in arqs if trecho in "/" + c and n.endswith(".zip")])
+    con.execute("UPDATE colecoes SET plataforma_id=? WHERE id=?", (garantir_plataforma(con, EXO[0][0]), colecao_id))
+
+
+def _reconstruir_fbneo(con, colecao_id: int, dat: dict | None = None):
+    """FinalBurn Neo: só a pasta arcade/. Jogo = pai + clones (versões); sistema (Neo Geo, CPS1/2/3, Arcade) pelo
+    driver do DAT; clone e jogo de Neo Geo levam o pai e a BIOS junto (coluna requer). BIOS não vira jogo."""
+    from .. import config
+    if dat is None:
+        dat = arcade.carregar_dat(os.path.join(config.DADOS, "dats"))
+    arqs = [(i, n) for i, n, c in con.execute("SELECT id, nome, caminho FROM arquivos WHERE colecao_id=?",
+                                              (colecao_id,)).fetchall()
+            if c.split("/")[-2:-1] == ["arcade"] and n.endswith(".zip")]
+    con.execute("UPDATE arquivos SET jogo_id=NULL, tipo=NULL WHERE colecao_id=?", (colecao_id,))
+    presentes = {n[:-4] for _, n in arqs}
+    plats, jogos, linhas = {}, {}, []
+    for aid, n in arqs:
+        curto = n[:-4]
+        j = dat.get(curto)
+        if j and j.bios:
+            linhas.append((None, None, j.descricao, None, None, None, "bios", j.descricao, None, None, aid))
+            continue
+        pai = j.cloneof if j and j.cloneof in presentes else curto
+        jp = dat.get(pai)
+        sistema = arcade.sistema(jp)
+        if sistema not in plats:
+            plats[sistema] = garantir_plataforma(con, sistema)
+        pid = plats[sistema]
+        chave = "fbneo " + pai
+        if chave not in jogos:
+            tit = arcade.titulo(jp.descricao) if jp else pai
+            con.execute("INSERT INTO jogos(plataforma_id, chave, titulo) VALUES(?,?,?) "
+                        "ON CONFLICT(plataforma_id, chave) DO UPDATE SET titulo=excluded.titulo", (pid, chave, tit))
+            jogos[chave] = con.execute("SELECT id FROM jogos WHERE plataforma_id=? AND chave=?", (pid, chave)).fetchone()[0]
+        desc = j.descricao if j else curto
+        rot = arcade.rotulo(desc, curto)
+        dep = ",".join(arcade.requer(curto, dat, presentes))
+        tipo = "beta" if re.search(r"prototype", desc, re.I) else "jogo"
+        linhas.append((jogos[chave], curto, rot, None, None, None, tipo, desc, arcade.ordem(j), dep or None, aid))
+    con.executemany("UPDATE arquivos SET jogo_id=?, versao_chave=?, versao_rotulo=?, regiao=?, revisao=?, disco=?, "
+                    "tipo=?, descricao=?, ordem=?, requer=? WHERE id=?", linhas)
+    # jogo que sumiu do DAT/torrent e ficou sem arquivo some da lista (qtd_versoes 0) em atualizar_resumos
+    con.execute("UPDATE colecoes SET plataforma_id=? WHERE id=?",
+                (garantir_plataforma(con, arcade.SISTEMA_PADRAO), colecao_id))
+    for pid in set(plats.values()):
+        atualizar_resumos(con, pid)
+
+
+def _peso(nome: str, ordem, descricao=None) -> tuple:
+    """Ordem das versões: arcade pela coluna ordem (pai primeiro); o resto pelo nome No-Intro/Redump."""
+    if ordem is not None:
+        return (ordem, descricao or nome)
+    return (9,) + peso_versao(analisar(nome))
+
+
+def dependencias(con, colecao_id: int, requer: str | None):
+    """Arquivos de que uma versão de arcade precisa (pai, BIOS), na mesma pasta do torrent."""
+    nomes = [f"{n}.zip" for n in (requer or "").split(",") if n]
+    if not nomes:
+        return []
+    return [dict(r) for r in con.execute(
+        "SELECT a.colecao_id, a.idx, a.nome, a.caminho, a.tamanho, a.disco, c.infohash, c.nome AS colecao "
+        f"FROM arquivos a JOIN colecoes c ON c.id=a.colecao_id WHERE a.colecao_id=? AND a.nome IN "
+        f"({','.join('?' * len(nomes))}) AND a.caminho LIKE '%/arcade/%' ORDER BY a.nome", (colecao_id, *nomes))]
+
+
 def atualizar_resumos(con, plataforma_id: int):
     """Recalcula qtd de versões, tamanho da principal e se o jogo só tem extras (demo/beta/bonus)."""
     linhas = con.execute(
-        "SELECT a.jogo_id, a.versao_chave, a.nome, a.tamanho, a.tipo FROM arquivos a JOIN jogos j ON j.id=a.jogo_id "
-        f"WHERE j.plataforma_id=? AND {NAO_VERSAO}", (plataforma_id,)).fetchall()
+        "SELECT a.jogo_id, a.versao_chave, a.nome, a.tamanho, a.tipo, a.ordem, a.descricao, a.requer, a.colecao_id "
+        f"FROM arquivos a JOIN jogos j ON j.id=a.jogo_id WHERE j.plataforma_id=? AND {NAO_VERSAO}",
+        (plataforma_id,)).fetchall()
+    tam_dep = {}
+    if any(r[7] for r in linhas):  # arcade: tamanho da versão inclui pai e BIOS
+        cid = next(r[8] for r in linhas if r[7])
+        tam_dep = {n[:-4]: t for n, t in con.execute(
+            "SELECT nome, tamanho FROM arquivos WHERE colecao_id=? AND caminho LIKE '%/arcade/%'", (cid,))}
     jogos: dict = {}
-    for jid, vchave, nome, tam, tipo in linhas:
-        v = jogos.setdefault(jid, {}).setdefault(vchave, {"tam": 0, "nome": nome})
-        v["tam"] += tam
+    for jid, vchave, nome, tam, tipo, ordem, desc, req, _ in linhas:
+        v = jogos.setdefault(jid, {}).setdefault(vchave, {"tam": 0, "nome": nome, "ordem": ordem, "desc": desc,
+                                                          "tipo": tipo})
+        v["tam"] += tam + sum(tam_dep.get(n, 0) for n in (req or "").split(",") if n)
     for jid, versoes in jogos.items():
-        principal = min(versoes.values(), key=lambda v: peso_versao(analisar(v["nome"])))
-        so_extras = all(analisar(v["nome"]).tipo != "jogo" for v in versoes.values())
+        principal = min(versoes.values(), key=lambda v: _peso(v["nome"], v["ordem"], v["desc"]))
+        so_extras = all((v["tipo"] if v["ordem"] is not None else analisar(v["nome"]).tipo) != "jogo"
+                        for v in versoes.values())
         con.execute("UPDATE jogos SET qtd_versoes=?, tamanho_princ=?, so_extras=? WHERE id=?",
                     (len(versoes), principal["tam"], int(so_extras), jid))
 
@@ -232,7 +361,7 @@ def plataformas(con):
 
 
 def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_extras: bool = False,
-                 limite: int = 60, offset: int = 0, ordem: str = "titulo"):
+                 limite: int = 60, offset: int = 0, ordem: str = "titulo", plataforma_ids=None):
     sql = ("SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.so_extras, j.capa_fonte, j.capa_incerta, "
            "p.id AS plataforma_id, p.nome AS plataforma, p.curto, m.ano, m.nota, m.generos "
            "FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id "
@@ -251,6 +380,10 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
     if plataforma_id:
         sql += "AND j.plataforma_id=? "
         params.append(plataforma_id)
+    elif plataforma_ids is not None:
+        ids = list(plataforma_ids) or [-1]
+        sql += f"AND j.plataforma_id IN ({','.join('?' * len(ids))}) "
+        params += ids
     if not incluir_extras:
         sql += "AND j.so_extras=0 "
     sql += {"titulo": "ORDER BY j.titulo COLLATE NOCASE ",
@@ -272,17 +405,21 @@ def jogo(con, jogo_id: int):
     d = dict(r)
     arqs = con.execute(
         "SELECT a.colecao_id, a.idx, a.nome, a.tamanho, a.versao_chave, a.versao_rotulo, a.tipo, a.disco, "
-        "c.nome AS colecao FROM arquivos a JOIN colecoes c ON c.id=a.colecao_id WHERE a.jogo_id=? "
-        f"AND {NAO_VERSAO} ORDER BY a.nome", (jogo_id,)).fetchall()
+        "a.ordem, a.descricao, a.requer, c.nome AS colecao FROM arquivos a JOIN colecoes c ON c.id=a.colecao_id "
+        f"WHERE a.jogo_id=? AND {NAO_VERSAO} ORDER BY a.nome", (jogo_id,)).fetchall()
     versoes: dict = {}
     for a in arqs:
         v = versoes.setdefault(a["versao_chave"], {"chave": a["versao_chave"], "rotulo": a["versao_rotulo"],
                                                    "tipo": a["tipo"], "tamanho": 0, "arquivos": [],
-                                                   "colecao": a["colecao"]})
+                                                   "colecao": a["colecao"], "ordem": a["ordem"],
+                                                   "descricao": a["descricao"], "dependencias": []})
         v["tamanho"] += a["tamanho"]
         v["arquivos"].append({"colecao_id": a["colecao_id"], "idx": a["idx"], "nome": a["nome"],
                               "tamanho": a["tamanho"], "disco": a["disco"]})
-    lista = sorted(versoes.values(), key=lambda v: peso_versao(analisar(v["arquivos"][0]["nome"])))
+        for dep in dependencias(con, a["colecao_id"], a["requer"]):
+            v["dependencias"].append({k: dep[k] for k in ("colecao_id", "idx", "nome", "tamanho", "disco")})
+            v["tamanho"] += dep["tamanho"]
+    lista = sorted(versoes.values(), key=lambda v: _peso(v["arquivos"][0]["nome"], v["ordem"], v["descricao"]))
     d["versoes"] = lista
     d["principal"] = lista[0]["chave"] if lista else None
     d["dlcs"], d["atualizacoes"] = complementos(con, jogo_id)
@@ -323,7 +460,15 @@ def arquivos_por_id(con, jogo_id: int, ids):
 
 
 def arquivos_da_versao(con, jogo_id: int, versao_chave: str):
-    return [dict(r) for r in con.execute(
-        "SELECT a.colecao_id, a.idx, a.nome, a.caminho, a.tamanho, a.disco, c.infohash, c.nome AS colecao "
+    """Arquivos da versão; no arcade, mais o jogo-pai e a BIOS de que ela depende."""
+    linhas = [dict(r) for r in con.execute(
+        "SELECT a.colecao_id, a.idx, a.nome, a.caminho, a.tamanho, a.disco, a.requer, c.infohash, c.nome AS colecao "
         f"FROM arquivos a JOIN colecoes c ON c.id=a.colecao_id WHERE a.jogo_id=? AND a.versao_chave=? AND {NAO_VERSAO} "
         "ORDER BY a.nome", (jogo_id, versao_chave))]
+    vistos = {(x["colecao_id"], x["idx"]) for x in linhas}
+    for x in list(linhas):
+        for d in dependencias(con, x["colecao_id"], x.pop("requer")):
+            if (d["colecao_id"], d["idx"]) not in vistos:
+                vistos.add((d["colecao_id"], d["idx"]))
+                linhas.append(d)
+    return linhas

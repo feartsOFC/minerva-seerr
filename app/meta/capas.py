@@ -66,7 +66,9 @@ def casar_libretro(con, plataforma_id: int | None = None, baixar_lista=None) -> 
         if not nomes:
             continue
         ind = libretro.Indice(nomes)
-        jogos = con.execute("SELECT j.id, group_concat(a.nome, char(10)) FROM jogos j JOIN arquivos a ON a.jogo_id=j.id "
+        # arcade: o libretro usa o nome do DAT (descricao), não o nome curto do .zip
+        jogos = con.execute("SELECT j.id, group_concat(COALESCE(a.descricao, a.nome), char(10)) FROM jogos j "
+                            "JOIN arquivos a ON a.jogo_id=j.id "
                             "WHERE j.plataforma_id=? AND (j.capa_fonte IS NULL OR j.capa_fonte='libretro') "
                             "GROUP BY j.id", (pid,)).fetchall()
         for jid, nomes_arq in jogos:

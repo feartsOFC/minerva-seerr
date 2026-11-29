@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from .. import config, pedidos, usuarios
-from ..catalog import catalogo
+from ..catalog import catalogo, r36s as r36s_mod
 from ..indexer import store
 from ..meta import capas
 
@@ -61,6 +61,16 @@ def _usuario(c, token):
 
 def _pagina(request, nome, c, u, **ctx):
     return tpl.TemplateResponse(request, nome, {"u": u, "plats": catalogo.plataformas(c), **ctx})
+
+
+def plats_r36s(c):
+    """Plataformas do catálogo que rodam no R36S, com nível, pasta do ArkOS e dica; 'bom' antes de 'parcial'."""
+    r = []
+    for p in catalogo.plataformas(c):
+        i = r36s_mod.info(p["sistema"])
+        if i:
+            r.append({**p, **i})
+    return sorted(r, key=lambda p: (p["nivel"] != "bom", p["nome"]))
 
 
 def _login():
@@ -134,22 +144,45 @@ def explorar(request: Request, q: str = "", plataforma: int | None = None, extra
             return _login()
         jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0)
         return _pagina(request, "explorar.html", c, u, q=q, plataforma=plataforma, extras=extras, jogos=jogos,
-                       alta=em_alta(c) if not q and not plataforma else [], offset=48, inicio=True, aba="explorar")
+                       alta=em_alta(c) if not q and not plataforma else [], offset=48, inicio=True, aba="explorar",
+                       base="/", r36s=False)
+    finally:
+        c.close()
+
+
+@rota.get("/r36s", response_class=HTMLResponse)
+def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
+                  minerva_sessao: str | None = Cookie(None)):
+    """Aba R36S: só as plataformas que rodam no console (as 'parciais' marcadas)."""
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return _login()
+        ps = plats_r36s(c)
+        if plataforma not in {p["id"] for p in ps}:
+            plataforma = None
+        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps])
+        atual = next((p for p in ps if p["id"] == plataforma), None)
+        return tpl.TemplateResponse(request, "explorar.html", {
+            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": [],
+            "offset": 48, "inicio": True, "aba": "r36s", "base": "/r36s", "r36s": True, "atual": atual})
     finally:
         c.close()
 
 
 @rota.get("/parcial/catalogo", response_class=HTMLResponse)
 def parcial_catalogo(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
-                     offset: int = Query(0, ge=0), minerva_sessao: str | None = Cookie(None)):
+                     offset: int = Query(0, ge=0), r36s: bool = False, minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         if not _usuario(c, minerva_sessao):
             return HTMLResponse("", 401)
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, offset)
+        ids = [p["id"] for p in plats_r36s(c)] if r36s else None
+        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, offset, plataforma_ids=ids)
         return tpl.TemplateResponse(request, "_cards.html", {"jogos": jogos, "q": q, "plataforma": plataforma,
                                                              "extras": extras, "offset": offset + 48,
-                                                             "inicio": offset == 0})
+                                                             "inicio": offset == 0, "r36s": r36s})
     finally:
         c.close()
 
@@ -169,7 +202,8 @@ def pagina_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
             return HTMLResponse("jogo não existe", 404)
         meus = pedidos.do_jogo(c, jogo_id, u["id"])
         a = pedidos.ajustes(c)
-        return _pagina(request, "jogo.html", c, u, j=j, meus=meus, limite=a["limite_gb"] * pedidos.GB, aba="explorar")
+        return _pagina(request, "jogo.html", c, u, j=j, meus=meus, limite=a["limite_gb"] * pedidos.GB, aba="explorar",
+                       r36s=r36s_mod.info(j["sistema"]))
     finally:
         c.close()
 

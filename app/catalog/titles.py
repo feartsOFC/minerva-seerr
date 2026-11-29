@@ -86,7 +86,7 @@ def analisar(nome_arquivo: str) -> NomeAnalisado:
     r = NomeAnalisado(titulo=titulo, chave=chave_titulo(titulo))
     for f in flags:
         f = f.strip()
-        if not f:
+        if not f or re.fullmatch(r"(19|20)\d\d", f):  # ano solto (eXoDOS: "Doom (1993)") não é versão
             continue
         itens = [x.strip() for x in f.split(",")]
         if not r.regiao and all(x in REGIOES for x in itens):

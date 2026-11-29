@@ -2,19 +2,27 @@
 {% block titulo %}Explorar{% endblock %}
 {% block corpo %}
 <section class="p filtros">
+  {% if r36s %}
+  <div class="rot"><b>R36S</b><span>RODA NO CONSOLE · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
+  {% else %}
   <div class="rot"><b>CATÁLOGO</b><span>MINERVA ARCHIVE · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
+  {% endif %}
   <form class="busca" hx-get="/parcial/catalogo" hx-target="#grade" hx-trigger="input changed delay:300ms from:input[name=q], change, submit"
         hx-push-url="false" hx-indicator="#buscando" onsubmit="return false">
     <span>›</span>
     <input type="search" name="q" value="{{ q }}" placeholder="Buscar jogo — ex.: guitar hero" autocomplete="off" enterkeyhint="search" aria-label="Buscar jogo">
     <input type="hidden" name="plataforma" value="{{ plataforma or '' }}">
+    {% if r36s %}<input type="hidden" name="r36s" value="true">{% endif %}
     <span id="buscando" class="htmx-indicator">BUSCANDO…</span>
   </form>
   <nav class="chips" aria-label="Plataformas">
-    <a class="chip" href="/?q={{ q|q }}" aria-pressed="{{ 'true' if not plataforma else 'false' }}">Todas</a>
-    {% for p in plats %}<a class="chip" href="/?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}">{{ p.curto }}<b>{{ p.jogos }}</b></a>{% endfor %}
-    <label><input type="checkbox" {% if extras %}checked{% endif %} onchange="location.href='/?extras='+(this.checked?'true':'false')+'&plataforma={{ plataforma or '' }}&q={{ q|q }}'"> Demos e betas</label>
+    <a class="chip" href="{{ base }}?q={{ q|q }}" aria-pressed="{{ 'true' if not plataforma else 'false' }}">Todas</a>
+    {% for p in plats %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
+    <label><input type="checkbox" {% if extras %}checked{% endif %} onchange="location.href='{{ base }}?extras='+(this.checked?'true':'false')+'&plataforma={{ plataforma or '' }}&q={{ q|q }}'"> Demos e betas</label>
   </nav>
+  {% if r36s %}
+  <p class="aviso-r36s">{% if atual %}<b>{{ atual.nome }}</b> · pasta <code>{{ atual.pasta }}</code> no cartão{% if atual.nivel == 'parcial' %} · <em>roda só parte dos jogos</em>{% endif %}{% if atual.dica %} · {{ atual.dica }}{% endif %}{% else %}R36S original (RK3326, 1 GB, ArkOS). <em>~</em> = roda só parte dos jogos (os 2D e os mais leves). Cada plataforma mostra a pasta do cartão e o que fazer com o arquivo.{% endif %}</p>
+  {% endif %}
 </section>
 
 {% if alta %}

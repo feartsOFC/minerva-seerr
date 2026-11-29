@@ -37,6 +37,14 @@ class TestWeb(unittest.TestCase):
         self.assertEqual((r.status_code, r.headers["location"]), (303, "/login"))
         self.assertIn("MINERVA", self.cliente().get("/login").text)
 
+    def test_aba_r36s(self):
+        cl = self.cliente("lucas", "senha-boa-2")
+        r = cl.get("/r36s")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("RODA NO CONSOLE", r.text)
+        self.assertIn('href="/r36s"', r.text)
+        self.assertEqual(cl.get("/parcial/catalogo?r36s=true").status_code, 200)
+
     def test_senha_errada(self):
         r = self.cliente().post("/login", data={"nome": "bruno", "senha": "x"})
         self.assertEqual(r.status_code, 401)

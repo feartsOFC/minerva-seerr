@@ -24,7 +24,8 @@ app/
   configurar.py      CLI: gera o link de configuração
   config.py          caminhos (MINERVA_DADOS), URL do índice, coleções padrão
   indexer/           bencode, torrent/infohash, magnet, banco (SQLite + FTS5 trigram), atualização, CLI
-  catalog/           análise de nomes No-Intro/Redump (titles.py) e catálogo por jogo/versão/complemento
+  catalog/           análise de nomes No-Intro/Redump (titles.py), catálogo por jogo/versão/complemento,
+                     arcade.py (DAT do FBNeo) e r36s.py (o que roda no R36S)
   meta/              libretro, IGDB, capas (lote: python -m app.meta.capas X360)
   pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker
   qbit.py            cliente da Web API v2 do qBittorrent
@@ -68,6 +69,19 @@ ao jogo-base da mesma plataforma:
 
 Arquivos sem jogo-base (jogos XBLA, DLC de jogo fora do catálogo) viram `avulso`. O vínculo é refeito sempre que
 uma coleção muda.
+
+## 3b. Arcade (FinalBurn Neo) e eXo
+
+- **Arcade**: no torrent `FinalBurn Neo` os arquivos só têm o nome curto (`kof98.zip`). O app baixa o DAT oficial do
+  FBNeo (GitHub `libretro/FBNeo`, cache de 7 dias em `data/dats/`) e tira dele o nome de verdade, o jogo-pai
+  (`cloneof`), as dependências (`romof`) e o driver (`sourcefile`). Pelo driver o arcade vira cinco plataformas:
+  Neo Geo, CPS1, CPS2, CPS3 e Arcade. Só a pasta `arcade/` entra (as de console repetem o No-Intro).
+- Jogo = pai + clones; a versão principal é o pai, depois os clones, por último bootleg/hack.
+- O set é **dividido**: o clone só tem o que muda. Por isso cada versão guarda em `arquivos.requer` a cadeia
+  clone → pai → BIOS, e o pedido leva esses arquivos junto (o tamanho mostrado já soma tudo). A BIOS não vira jogo.
+- Sem o DAT (sem rede e sem cache) os jogos aparecem pelo nome curto, todos em "Arcade".
+- **eXo**: do torrent `eXo` (2,4 TB) só entram os jogos do eXoDOS (versão completa) e do eXoScummVM. Pacotes de
+  idioma, mídia, Win3x/Win9x e utilitários ficam fora. Ano solto no nome (`Doom (1993)`) não conta como versão.
 
 ## 4. Capas e fichas
 
