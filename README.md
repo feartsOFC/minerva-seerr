@@ -110,3 +110,5 @@ baixa; respeite as leis do seu país.
 
 ---
 Projetado e operado por feartsOFC. O Claude Code ajudou na investigação e na manutenção.
+
+Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
