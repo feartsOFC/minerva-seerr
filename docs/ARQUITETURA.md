@@ -83,6 +83,15 @@ uma coleção muda.
 - **eXo**: do torrent `eXo` (2,4 TB) só entram os jogos do eXoDOS (versão completa) e do eXoScummVM. Pacotes de
   idioma, mídia, Win3x/Win9x e utilitários ficam fora. Ano solto no nome (`Doom (1993)`) não conta como versão.
 
+## 3c. Xbox clássico no Xbox 360
+
+- `catalog/xbox360.py` marca `jogos.x360=1` (e `x360_obs`: região e problemas) nos jogos de Xbox que estão na lista
+  oficial de retrocompatibilidade (`dados/xbox360_retro.json`). Roda sozinho sempre que a coleção do Xbox é
+  reindexada.
+- Casamento: título igual; senão prefixo/sufixo ("SpongeBob SquarePants: Battle for Bikini Bottom" × "Nickelodeon
+  SpongeBob SquarePants - Battle for Bikini Bottom"), só com um candidato e com os mesmos números no título.
+  Medido no Redump: 451 de 466.
+
 ## 4. Capas e fichas
 
 - **libretro-thumbnails**: lista os arquivos do repositório da plataforma pela API do GitHub (cache de 7 dias),

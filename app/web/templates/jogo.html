@@ -17,6 +17,7 @@
       <div style="grid-column: span 2"><small>GÊNERO</small><b class="longo">{{ j.generos or '—' }}</b></div>
       <div style="grid-column: span 2"><small>COLEÇÃO DE ORIGEM</small><b class="longo">{{ j.versoes[0].colecao if j.versoes else '—' }}</b></div>
     </div>
+    {% if j.sistema == 'Microsoft - Xbox' %}<p class="r36s-jogo"><b>XBOX 360</b> · {% if j.x360 %}<em>roda no Xbox 360</em> (lista oficial de retrocompatibilidade){% if j.x360_obs %} · {{ j.x360_obs }}{% endif %} · no 360 desbloqueado: <code>extract-xiso</code> e abra o default.xbe pelo Aurora{% else %}não está na lista oficial de retrocompatibilidade do Xbox 360{% endif %}</p>{% endif %}
     {% if r36s %}<p class="r36s-jogo"><b>R36S</b> · {% if r36s.nivel == 'parcial' %}<em>roda só parte dos jogos desta plataforma</em>{% else %}roda{% endif %} · pasta <b>{{ r36s.pasta }}</b>{% if r36s.dica %} · {{ r36s.dica }}{% endif %}</p>{% endif %}
     {% if j.sinopse %}<p class="sinopse">{{ j.sinopse }}</p>{% endif %}
     <p class="fonte">{% if j.meta_fonte == 'igdb' and j.nome_fonte %}DADOS: IGDB · “{{ j.nome_fonte }}”{% if j.meta_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}{% elif not j.sinopse %}SEM SINOPSE (IGDB DESLIGADO OU JOGO NÃO ENCONTRADO){% endif %}</p>

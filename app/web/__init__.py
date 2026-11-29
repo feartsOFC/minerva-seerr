@@ -136,16 +136,19 @@ def em_alta(c, limite=12):
 
 @rota.get("/", response_class=HTMLResponse)
 def explorar(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
-             minerva_sessao: str | None = Cookie(None)):
+             x360: bool = False, minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         u = _usuario(c, minerva_sessao)
         if not u:
             return _login()
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0)
+        if x360:
+            plataforma = None
+        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, so_x360=x360)
+        (n360,) = c.execute("SELECT COUNT(*) FROM jogos WHERE x360=1 AND qtd_versoes>0").fetchone()
         return _pagina(request, "explorar.html", c, u, q=q, plataforma=plataforma, extras=extras, jogos=jogos,
-                       alta=em_alta(c) if not q and not plataforma else [], offset=48, inicio=True, aba="explorar",
-                       base="/", r36s=False)
+                       alta=em_alta(c) if not q and not plataforma and not x360 else [], offset=48, inicio=True,
+                       aba="explorar", base="/", r36s=False, x360=x360, n360=n360)
     finally:
         c.close()
 
@@ -173,16 +176,18 @@ def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, 
 
 @rota.get("/parcial/catalogo", response_class=HTMLResponse)
 def parcial_catalogo(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
-                     offset: int = Query(0, ge=0), r36s: bool = False, minerva_sessao: str | None = Cookie(None)):
+                     offset: int = Query(0, ge=0), r36s: bool = False, x360: bool = False,
+                     minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         if not _usuario(c, minerva_sessao):
             return HTMLResponse("", 401)
         ids = [p["id"] for p in plats_r36s(c)] if r36s else None
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, offset, plataforma_ids=ids)
+        jogos = catalogo.listar_jogos(c, q, None if x360 else plataforma, extras, 48, offset, plataforma_ids=ids,
+                                      so_x360=x360)
         return tpl.TemplateResponse(request, "_cards.html", {"jogos": jogos, "q": q, "plataforma": plataforma,
                                                              "extras": extras, "offset": offset + 48,
-                                                             "inicio": offset == 0, "r36s": r36s})
+                                                             "inicio": offset == 0, "r36s": r36s, "x360": x360})
     finally:
         c.close()
 

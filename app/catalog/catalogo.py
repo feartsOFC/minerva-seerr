@@ -3,7 +3,7 @@ import os
 import re
 import sqlite3
 
-from . import arcade
+from . import arcade, xbox360
 from .titles import analisar, chave_titulo, peso_versao
 
 ESQUEMA = """
@@ -121,6 +121,10 @@ def preparar(con: sqlite3.Connection):
     for c, t in COLUNAS_ARQUIVO.items():
         if c not in cols:
             con.execute(f"ALTER TABLE arquivos ADD COLUMN {c} {t}")
+    cols_j = {r[1] for r in con.execute("PRAGMA table_info(jogos)")}
+    for c, t in (("x360", "INTEGER"), ("x360_obs", "TEXT")):  # Xbox clássico que roda no 360 (xbox360.py)
+        if c not in cols_j:
+            con.execute(f"ALTER TABLE jogos ADD COLUMN {c} {t}")
     if "plataforma_id" not in {r[1] for r in con.execute("PRAGMA table_info(colecoes)")}:
         con.execute("ALTER TABLE colecoes ADD COLUMN plataforma_id INTEGER")
     con.execute("CREATE INDEX IF NOT EXISTS ix_arq_jogo ON arquivos(jogo_id)")
@@ -157,6 +161,8 @@ def reconstruir(con, colecao_id: int):
     con.execute("UPDATE colecoes SET plataforma_id=? WHERE id=?", (pid, colecao_id))
     if not COMPLEMENTOS.search(nome):
         _reconstruir_jogos(con, colecao_id, pid)
+        if sistema_de(nome) == xbox360.SISTEMA:
+            xbox360.marcar(con, pid)
     ligar_complementos(con, pid)  # jogo novo pode ganhar DLC; coleção de DLC nova liga aos jogos existentes
 
 
@@ -361,8 +367,9 @@ def plataformas(con):
 
 
 def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_extras: bool = False,
-                 limite: int = 60, offset: int = 0, ordem: str = "titulo", plataforma_ids=None):
-    sql = ("SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.so_extras, j.capa_fonte, j.capa_incerta, "
+                 limite: int = 60, offset: int = 0, ordem: str = "titulo", plataforma_ids=None,
+                 so_x360: bool = False):
+    sql = ("SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.so_extras, j.capa_fonte, j.capa_incerta, j.x360, "
            "p.id AS plataforma_id, p.nome AS plataforma, p.curto, m.ano, m.nota, m.generos "
            "FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id "
            "WHERE j.qtd_versoes > 0 ")
@@ -384,6 +391,8 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
         ids = list(plataforma_ids) or [-1]
         sql += f"AND j.plataforma_id IN ({','.join('?' * len(ids))}) "
         params += ids
+    if so_x360:
+        sql += "AND j.x360=1 "
     if not incluir_extras:
         sql += "AND j.so_extras=0 "
     sql += {"titulo": "ORDER BY j.titulo COLLATE NOCASE ",

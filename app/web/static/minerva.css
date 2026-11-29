@@ -233,3 +233,6 @@ a { color: inherit; text-decoration: none; }
 .r36s-jogo { border: 1px solid var(--linha); padding: 8px 10px; font-size: 11px; color: var(--apagado); line-height: 1.5; }
 .r36s-jogo b { color: var(--texto); }
 .r36s-jogo em { font-style: normal; color: var(--amarelo, #ffd23f); }
+/* Xbox clássico que roda no 360 */
+.capa .selo.s360 { top: 6px; bottom: auto; background: var(--verde); }
+.r36s-jogo code { font: 500 11px var(--mono); color: var(--texto); }

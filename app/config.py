@@ -11,6 +11,7 @@ INDICE_URL = os.environ.get("MINERVA_INDICE_URL", "https://cdn.minerva-archive.o
 MVP = [
     "Redump - Microsoft - Xbox 360",
     "Redump - Sony - PlayStation 2",
+    "Redump - Microsoft - Xbox",  # Xbox clássico; os que rodam no 360 ficam marcados (catalog/xbox360.py)
     "No-Intro - Nintendo - Super Nintendo Entertainment System",
     "No-Intro - Nintendo - Nintendo 64 (BigEndian)",
     # complementos do Xbox 360: DLC/Addon e title updates (não viram jogos; ficam presos ao jogo-base)

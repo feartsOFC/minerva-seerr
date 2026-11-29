@@ -42,12 +42,19 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 
 ## Coleções
 
-Padrão: Redump Xbox 360 e PS2, No-Intro SNES e N64 (BigEndian), mais as DLCs e os title updates do Xbox 360, e os
+Padrão: Redump Xbox 360, Xbox (clássico) e PS2, No-Intro SNES e N64 (BigEndian), mais as DLCs e os title updates do Xbox 360, e os
 consoles do **R36S** (lista `R36S` em `app/config.py`): Atari 2600/5200/7800, NES, Master System, Mega Drive, Sega CD,
 32X, Game Boy/Color/Advance, Game Gear, Neo Geo Pocket/Color, WonderSwan/Color, PC Engine/CD, PlayStation, MSX/MSX2,
 Nintendo DS, PSP, Dreamcast, Saturn, **Arcade** (FinalBurn Neo, separado em Neo Geo, CPS1, CPS2, CPS3 e o resto) e
 **DOS/ScummVM** (eXoDOS e eXoScummVM). PICO-8 não existe no Minerva.
 `MINERVA_COLECOES` no `.env` troca a lista (separada por `;`; `*` = as ~1.050 coleções do índice).
+
+## Xbox clássico no Xbox 360
+
+O chip **XBOX→360** em Explorar lista só os jogos de Xbox que rodam no Xbox 360: a lista oficial de
+retrocompatibilidade da Microsoft (466 jogos, fechada em 2007), guardada em `app/catalog/dados/xbox360_retro.json`
+(copiada da Wikipédia, CC BY-SA). O card ganha o selo `360`, e a página do jogo mostra a região e os problemas
+conhecidos. Regerar a lista: `python -m app.catalog.xbox360 atualizar`.
 
 ## Aba R36S
 
