@@ -97,6 +97,9 @@ def preparar(con):
     con.executescript(ESQUEMA)
     if "subpasta" not in {r[1] for r in con.execute("PRAGMA table_info(pedido_arquivos)")}:
         con.execute("ALTER TABLE pedido_arquivos ADD COLUMN subpasta TEXT DEFAULT ''")
+    # arquivos que o worker do host deve apagar do disco (pedido cancelado/apagado num torrent que outros ainda usam)
+    con.execute("CREATE TABLE IF NOT EXISTS apagar_pendente (id INTEGER PRIMARY KEY, pedido_id INTEGER, "
+                "infohash TEXT NOT NULL, qbit_nome TEXT NOT NULL, criado_em REAL)")
     if "falha_entrega" not in {r[1] for r in con.execute("PRAGMA table_info(pedidos)")}:
         con.execute("ALTER TABLE pedidos ADD COLUMN falha_entrega REAL")  # quando a entrega no PC falhou
 
@@ -201,13 +204,26 @@ def aprovar(con, pid: int, admin: dict, qb: Qbit | None = None):
         entrar(con, pid, qb or cliente(con))
 
 
-def cancelar(con, pid: int, qb: Qbit | None = None):
+def cancelar(con, pid: int, qb: Qbit | None = None, por: str | None = None) -> dict:
+    """Cancela (na fila) ou apaga (já no qBit: baixando ou baixado, ainda não enviado ao PC). O que já baixou sai
+    do servidor: torrent inteiro apagado com os arquivos se ninguém mais usa; senão os arquivos deste pedido são
+    desligados e o worker do host apaga do disco (tabela apagar_pendente). Copiando para o PC não dá."""
     p = pedido(con, pid)
     if not p or p["status"] not in ATIVOS or p["status"] == "entregando":
-        raise ErroPedido("esse pedido não pode ser cancelado agora")
-    _marcar(con, pid, "cancelado")
-    if p["status"] in NO_QBIT:
-        liberar(con, pid, qb or cliente(con))
+        raise ErroPedido("esse pedido não pode ser cancelado agora (já está sendo copiado para o PC?)")
+    no_qbit = p["status"] in NO_QBIT
+    quem = f" por {por}" if por else ""
+    _marcar(con, pid, "cancelado", (f"apagado do servidor{quem} antes de ir para o PC" if no_qbit
+                                    else (f"cancelado{quem}" if por else None)))
+    if not no_qbit:
+        return {}
+    r = liberar(con, pid, qb or cliente(con))
+    agora = time.time()
+    nomes = {f["qbit_nome"]: f["infohash"] for f in p["arquivos"] if f["qbit_nome"]}
+    con.executemany("INSERT INTO apagar_pendente(pedido_id, infohash, qbit_nome, criado_em) VALUES(?,?,?,?)",
+                    [(pid, nomes[n], n, agora) for n in r["apagar_arquivos"] if n in nomes])
+    con.commit()
+    return r
 
 
 # ------------------------------------------------------------------------------------------- qBit
@@ -542,6 +558,8 @@ def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: s
     p = pedido(con, pid)
     if not p:
         raise ErroPedido("pedido não existe")
+    if p["status"] == "cancelado":  # apagado pela interface enquanto o worker olhava: não copia nem trava ninguém
+        return {"cancelado": True}
     extra = {"destino": destino} if destino else {}
     if status == "entregue":
         extra["entregue_em"] = time.time()
@@ -555,3 +573,23 @@ def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: s
     if falhou:
         return {"parados": travar_dono(con, pid, qb)}
     return {}
+
+
+def apagar_pendentes(con) -> list:
+    """Arquivos para o worker apagar do disco. Pula (e esquece) os que voltaram a ser usados por outro pedido."""
+    saida = []
+    for i, infohash, nome in con.execute("SELECT id, infohash, qbit_nome FROM apagar_pendente ORDER BY id").fetchall():
+        uso = con.execute(f"SELECT 1 FROM pedido_arquivos pa JOIN pedidos p ON p.id=pa.pedido_id WHERE pa.infohash=? "
+                          f"AND pa.qbit_nome=? AND p.status IN ({','.join('?' * len(NO_QBIT))}) LIMIT 1",
+                          (infohash, nome, *NO_QBIT)).fetchone()
+        if uso:
+            con.execute("DELETE FROM apagar_pendente WHERE id=?", (i,))
+            continue
+        saida.append({"id": i, "infohash": infohash, "qbit_nome": nome})
+    con.commit()
+    return saida
+
+
+def apagado(con, item_id: int):
+    con.execute("DELETE FROM apagar_pendente WHERE id=?", (item_id,))
+    con.commit()

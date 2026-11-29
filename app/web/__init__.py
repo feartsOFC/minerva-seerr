@@ -289,8 +289,8 @@ def acao_pedido(request: Request, pid: int, acao: str, todos: bool = True, miner
         p = pedidos.pedido(c, pid)
         if p and (p["usuario_id"] == u["id"] or u["papel"] == "admin"):
             try:
-                if acao == "cancelar":
-                    pedidos.cancelar(c, pid)
+                if acao in ("cancelar", "apagar"):
+                    pedidos.cancelar(c, pid, por=u["nome"] if p["usuario_id"] != u["id"] else None)
                 elif acao == "aprovar" and u["papel"] == "admin":
                     pedidos.aprovar(c, pid, u)
                 elif acao == "repetir" and p["status"] == "erro":

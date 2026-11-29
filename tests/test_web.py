@@ -45,6 +45,22 @@ class TestWeb(unittest.TestCase):
         self.assertIn('href="/r36s"', r.text)
         self.assertEqual(cl.get("/parcial/catalogo?r36s=true").status_code, 200)
 
+    def test_apagar_so_dono_ou_admin(self):
+        from app import config, pedidos
+        from app.indexer import store
+        c = store.conectar(config.BANCO)
+        uid = c.execute("SELECT id FROM usuarios WHERE nome='bruno'").fetchone()[0]
+        c.execute("INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, "
+                  "tamanho, status, magnet, criado_em, atualizado_em) VALUES(?,1,'Jogo X','X','X','v','v',1,"
+                  "'aguardando_vez','m',1,1)", (uid,))
+        pid = c.execute("SELECT MAX(id) FROM pedidos").fetchone()[0]
+        c.commit()
+        self.cliente("lucas", "senha-boa-2").post(f"/solicitacoes/{pid}/apagar")    # não é dono nem admin
+        self.assertEqual(pedidos.pedido(c, pid)["status"], "aguardando_vez")
+        self.cliente("bruno", "senha-boa-1").post(f"/solicitacoes/{pid}/cancelar")  # dono
+        self.assertEqual(pedidos.pedido(c, pid)["status"], "cancelado")
+        c.close()
+
     def test_senha_errada(self):
         r = self.cliente().post("/login", data={"nome": "bruno", "senha": "x"})
         self.assertEqual(r.status_code, 401)

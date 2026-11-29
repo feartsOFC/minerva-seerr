@@ -341,6 +341,25 @@ def worker_relatar(pid: int, status: str = Body(...), mensagem: str | None = Bod
         c.close()
 
 
+@app.get("/api/worker/apagar", dependencies=[Depends(worker_autorizado)])
+def worker_apagar():
+    c = _con()
+    try:
+        return pedidos.apagar_pendentes(c)
+    finally:
+        c.close()
+
+
+@app.post("/api/worker/apagar/{item_id}", dependencies=[Depends(worker_autorizado)])
+def worker_apagado(item_id: int):
+    c = _con()
+    try:
+        pedidos.apagado(c, item_id)
+        return {"ok": True}
+    finally:
+        c.close()
+
+
 # --------------------------------------------------------------------------------------- laço de status
 
 def _laco_status():

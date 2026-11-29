@@ -275,6 +275,45 @@ class TestPedidos(unittest.TestCase):
         pedidos.relatar_entrega(self.con, a["id"], "baixado", "vai depois do horário de ponta", None, self.qb)
         self.assertIsNone(pedidos.travado(self.con, self.lucas["id"]))
 
+    def test_apagar_baixado_em_torrent_compartilhado(self):
+        a = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        b = self._pedir(self.bruno, "Halo 3", "Brazil")
+        self.qb.lista[0]["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual(pedidos.pedido(self.con, a["id"])["status"], "baixado")
+        pedidos.cancelar(self.con, a["id"], self.qb, por="bruno")               # admin apaga o pedido do lucas
+        q = pedidos.pedido(self.con, a["id"])
+        self.assertEqual(q["status"], "cancelado")
+        self.assertIn("apagado do servidor por bruno", q["erro"])
+        self.assertEqual(self.qb.ligados(), ["Halo 3 (Brazil).zip"])            # torrent fica (o b usa)
+        pend = pedidos.apagar_pendentes(self.con)
+        self.assertEqual([x["qbit_nome"] for x in pend],
+                         ["Minerva_Myrient/Redump/Microsoft - Xbox 360/Halo 3 (USA, Europe).zip"])
+        self.assertEqual(pedidos.entregas_pendentes(self.con), [])              # não vai para o PC
+        self.assertEqual(pedidos.relatar_entrega(self.con, a["id"], "entregando", None, None, self.qb), {"cancelado": True})
+        self.assertEqual(pedidos.pedido(self.con, a["id"])["status"], "cancelado")
+        pedidos.apagado(self.con, pend[0]["id"])
+        self.assertEqual(pedidos.apagar_pendentes(self.con), [])
+        pedidos.cancelar(self.con, b["id"], self.qb)                             # último pedido: torrent sai inteiro
+        self.assertIsNone(self.qb.torrent(self.qb.hash))
+        self.assertEqual(pedidos.apagar_pendentes(self.con), [])
+
+    def test_apagar_baixando_e_pedir_de_novo_nao_apaga(self):
+        a = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        self._pedir(self.bruno, "Halo 3", "Brazil")
+        pedidos.cancelar(self.con, a["id"], self.qb)                             # ainda baixando
+        self.assertEqual(len(pedidos.apagar_pendentes(self.con)), 1)
+        self._pedir(self.lucas, "Halo 3", "USA, Europe")                         # pediu de novo antes do worker passar
+        self.assertEqual(pedidos.apagar_pendentes(self.con), [])                 # o worker não apaga o que voltou a ser usado
+
+    def test_copiando_nao_apaga(self):
+        a = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        self.qb.lista[0]["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        pedidos.relatar_entrega(self.con, a["id"], "entregando", None, None, self.qb)
+        with self.assertRaises(pedidos.ErroPedido):
+            pedidos.cancelar(self.con, a["id"], self.qb)
+
     def test_sem_espaco_respeita_a_vez(self):
         self.con.execute("UPDATE ajustes SET valor='1' WHERE chave='ped_baixando_max'")
         self.qb.livre = 10 * GB

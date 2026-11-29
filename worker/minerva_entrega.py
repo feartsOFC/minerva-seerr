@@ -90,6 +90,30 @@ def local_do_arquivo(raiz, qbit_nome, tamanho):
 ARQ_TORRENT: dict = {}
 
 
+def apagar_cancelados():
+    """Arquivos de pedidos apagados pela interface antes de irem para o PC, num torrent que outros pedidos ainda
+    usam (o app já desligou o arquivo no qBit; o torrent inteiro sem uso o próprio qBit apaga). Apaga da pasta final
+    ou da de incompletos e confirma ao app."""
+    lista = app("/api/worker/apagar") or []
+    if not lista:
+        return
+    raiz = base.raiz_midia()
+    info = {t["hash"]: t for t in json.loads(base.qbit("/torrents/info?hashes=" + "|".join({x["infohash"] for x in lista})))}
+    for x in lista:
+        t = info.get(x["infohash"])
+        apagados = []
+        for d in ((t.get("save_path"), t.get("download_path")) if t else ()):
+            p = os.path.join(raiz + d.rstrip("/"), x["qbit_nome"]) if d else None
+            if p and os.path.isfile(p):
+                if not TESTE:
+                    os.remove(p)
+                apagados.append(p)
+        log(f"apagar (pedido apagado na interface): {x['qbit_nome']} → "
+            + (", ".join(apagados) if apagados else "já não estava no disco" + ("" if t else " (torrent fora do qBit)")))
+        if not TESTE:
+            app(f"/api/worker/apagar/{x['id']}", {})
+
+
 def copiar(pc, arquivos_host, destino):
     """arquivos_host = [(caminho_no_host, tamanho)]. Copia para `destino` (pasta no PC) e confere os tamanhos."""
     def remotos():
@@ -135,6 +159,10 @@ def main():
 
     if base.MODO_COPIA and not TESTE:
         base.MODO_COPIA.limpar()
+    try:
+        apagar_cancelados()
+    except Exception as e:  # noqa: BLE001 — não impede as entregas
+        log(f"apagar cancelados falhou: {e}")
     pend = app("/api/worker/entregas")
     if not pend:
         return
@@ -184,7 +212,9 @@ def main():
         if TESTE:
             continue
         try:
-            relatar(pid, "entregando")
+            if relatar(pid, "entregando").get("cancelado"):
+                log(f"#{pid}: apagado na interface — não copia")
+                continue
             if p["pc"] not in acordados and not base.online(pc):
                 log(f"{pc['nome']} desligado → WoL")
                 if not base.acordar(pc):

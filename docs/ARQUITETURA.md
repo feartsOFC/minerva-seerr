@@ -125,6 +125,17 @@ uma coleção muda.
 Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → baixado → entregando → entregue` (mais `sem_espaco`,
 `pausado`, `erro`, `cancelado`).
 
+## 5a. Cancelar e apagar (antes de ir para o PC)
+
+- Em Solicitações, o dono vê os próprios pedidos e o admin vê todos. Na fila (`aguardando_*`, `sem_espaco`) o botão é
+  **Cancelar**; já no qBit (`na_fila`, `baixando`, `pausado`, `baixado`) é **Apagar**: o pedido vira `cancelado` e o que
+  já baixou sai do servidor. Copiando para o PC (`entregando`) não dá.
+- Torrent sem outro pedido: o app apaga o torrent com os arquivos pelo qBit. Torrent dividido: o app desliga os
+  arquivos do pedido e põe na tabela `apagar_pendente`; o worker do host apaga do disco (pasta final ou de
+  incompletos) em `GET /api/worker/apagar` e confirma em `POST /api/worker/apagar/{id}`. Arquivo que voltou a ser
+  pedido antes do worker passar não é apagado.
+- Se o worker já tinha pego o pedido para entregar, o relato devolve `{"cancelado": true}` e ele não copia.
+
 ## 5b. Dono travado (entrega falhou)
 
 - Quando o worker não consegue copiar um pedido para o PC (`falhou=true` no relato), o pedido volta para `baixado`
@@ -175,5 +186,5 @@ COLUMN`).
 | `POST /api/login`, `/api/logout`, `GET /api/eu` | sessão |
 | `POST /api/pedidos`, `GET /api/pedidos`, `POST /api/pedidos/{id}/cancelar` | usuário logado |
 | `POST /api/pedidos/{id}/aprovar`, `/api/indexador/atualizar`, `/api/capas/*`, `GET /api/qbit/teste` | admin |
-| `GET/POST /api/worker/entregas…` | token do worker |
+| `GET/POST /api/worker/entregas…`, `/api/worker/apagar…` | token do worker |
 | `/c/{código}`, `/configurar` | link de uso único |

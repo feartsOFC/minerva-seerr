@@ -16,7 +16,8 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 - **Explorar**: busca rápida (SQLite FTS5), filtro por console, faixa "Em alta" e rolagem infinita.
 - **Página do jogo**: capa, sinopse, ano, nota e gênero (libretro-thumbnails + IGDB), versões agrupadas e, no
   Xbox 360, um interruptor por DLC e por title update. O total é conferido contra o limite enquanto você escolhe.
-- **Solicitações**: progresso ao vivo, cancelar, aprovar (admin) e repetir.
+- **Solicitações**: progresso ao vivo, cancelar (na fila), apagar do servidor (baixando ou baixado, antes de ir
+  para o PC; o dono nos próprios pedidos, o admin em todos), aprovar (admin) e repetir.
 - **Fila de downloads**: um pedido baixa por vez (ajustável; 0 = sem limite); os outros ficam "esperando a vez" e
   começam sozinhos, por ordem de pedido.
 - **Ajustes** (admin): limite de GB por pedido, pedidos por dia, quantos baixam ao mesmo tempo, espaço mínimo no qBit, aprovação, pasta no PC,
