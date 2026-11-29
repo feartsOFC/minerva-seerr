@@ -57,12 +57,16 @@ retrocompatibilidade da Microsoft (466 jogos, fechada em 2007), guardada em `app
 (copiada da Wikipédia, CC BY-SA). O card ganha o selo `360`, e a página do jogo mostra a região e os problemas
 conhecidos. Regerar a lista: `python -m app.catalog.xbox360 atualizar`.
 
+![Filtro XBOX→360](docs/img/xbox-360.jpg)
+
 ## Aba R36S
 
 Mostra só o que roda no R36S original (RK3326, 1 GB, ArkOS). As plataformas marcadas com `~` (N64, DS, PSP,
 Dreamcast, Saturn) rodam só parte dos jogos. Cada plataforma mostra a pasta do cartão do ArkOS e o que fazer com o
 arquivo (os de CD vêm em `.zip` e precisam ser descompactados ou convertidos para `.chd`). A lista fica em
 `app/catalog/r36s.py`.
+
+![Aba R36S](docs/img/r36s.jpg)
 
 ## Rodando rápido
 
