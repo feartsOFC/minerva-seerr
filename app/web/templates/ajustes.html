@@ -36,9 +36,10 @@
   </div>
 
   <form class="p" hx-post="/ajustes/capas" hx-target="find .resultado">
-    <div class="rot"><b>CAPAS E FICHAS</b><span>LIBRETRO → IGDB</span></div>
+    <div class="rot"><b>CAPAS E FICHAS</b><span>LIBRETRO → IGDB → LAUNCHBOX</span></div>
     <label class="liga"><span>LIBRETRO-THUMBNAILS<small>Capas sem chave, por nome No-Intro/Redump. Primeira opção.</small></span><input type="checkbox" name="libretro" {% if libretro_ligado %}checked{% endif %}></label>
     <label class="liga"><span>IGDB (TWITCH)<small>Sinopse, ano, nota, gênero e capa quando o libretro não tem.</small></span><input type="checkbox" name="igdb" {% if igdb_ligado %}checked{% endif %}></label>
+    <label class="liga"><span>LAUNCHBOX GAMES DB<small>Banco aberto, sem chave. Só para quem ainda ficou sem capa; casa de novo a cada atualização do índice.</small></span><input type="checkbox" name="launchbox" {% if launchbox_ligado %}checked{% endif %}></label>
     <div class="duas" style="margin-top:8px">
       <label class="campo"><span>CLIENT ID {% if igdb_id %}<small>· salvo</small>{% endif %}</span><input type="text" name="igdb_id" placeholder="{{ '•••••• (vazio = mantém)' if igdb_id else '' }}" autocomplete="off" spellcheck="false"></label>
       <label class="campo"><span>CLIENT SECRET</span><input type="password" name="igdb_secret" placeholder="{{ '•••••• (vazio = mantém)' if igdb_id else '' }}" autocomplete="new-password"></label>

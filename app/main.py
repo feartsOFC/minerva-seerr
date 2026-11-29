@@ -102,7 +102,8 @@ def _rodar_atualizacao(forcar: bool):
             _estado.update(etapa=etapa, n=n, total=total)
         update.atualizar(c, config.PASTA_TORRENTS, config.INDICE_URL, config.COLECOES, forcar=forcar, progresso=prog)
         _estado.update(etapa="capas", n=0, total=0)
-        capas.casar_libretro(c)
+        capas.casar_libretro(c, escolher_depois=False)
+        capas.casar_launchbox(c)  # escolhe a capa de todos no fim
         _estado["erro"] = None
     except Exception as e:  # noqa: BLE001
         _estado["erro"] = str(e)
@@ -190,6 +191,49 @@ def casar_capas():
         return capas.casar_libretro(c)
     finally:
         c.close()
+
+
+@app.get("/capas/{jogo_id}/{tipo}")
+def capa_extra(jogo_id: int, tipo: str):
+    """Lombada, disco ou cartucho (caixa 3D). 404 = não tem; o card usa a própria capa no lugar."""
+    if tipo not in capas.EXTRAS:
+        raise HTTPException(404)
+    c = _con()
+    try:
+        arq = capas.obter_extra(c, jogo_id, tipo)
+    finally:
+        c.close()
+    if not arq:
+        raise HTTPException(404)
+    return FileResponse(arq, headers={"Cache-Control": "public, max-age=604800"})
+
+
+_lb = {"rodando": False, "resultado": None}
+
+
+@app.post("/api/capas/launchbox", status_code=202, dependencies=[Depends(admin_atual)])
+def casar_launchbox():
+    """Em segundo plano (baixa ~110 MB na primeira vez e leva 1–2 min). GET mostra o resultado."""
+    if _lb["rodando"]:
+        return {"rodando": True}
+
+    def rodar():
+        c = _con()
+        try:
+            _lb["resultado"] = capas.casar_launchbox(c)
+        except Exception as e:  # noqa: BLE001
+            _lb["resultado"] = {"erro": str(e)}
+        finally:
+            c.close()
+            _lb["rodando"] = False
+    _lb["rodando"] = True
+    threading.Thread(target=rodar, daemon=True).start()
+    return {"rodando": True}
+
+
+@app.get("/api/capas/launchbox", dependencies=[Depends(admin_atual)])
+def estado_launchbox():
+    return _lb
 
 
 @app.post("/api/capas/igdb/validar", dependencies=[Depends(admin_atual)])

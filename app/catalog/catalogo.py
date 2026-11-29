@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS jogos (
     so_extras      INTEGER DEFAULT 0,       -- 1 = só tem demo/beta/bonus
     qtd_versoes    INTEGER DEFAULT 0,
     tamanho_princ  INTEGER DEFAULT 0,       -- tamanho da versão principal (todos os discos)
-    capa_fonte     TEXT,                    -- libretro | igdb | screenscraper
+    capa_fonte     TEXT,                    -- libretro | igdb | launchbox
     capa_ref       TEXT,                    -- nome no libretro ou image_id do IGDB
     capa_incerta   INTEGER DEFAULT 0,
     capa_buscada_em REAL,
@@ -40,6 +40,20 @@ CREATE TABLE IF NOT EXISTS metadados (
     nota        REAL,
     incerto     INTEGER DEFAULT 0,
     buscado_em  REAL
+);
+CREATE TABLE IF NOT EXISTS capas_candidatas (  -- uma capa proposta por fonte; meta/capas.escolher() decide
+    jogo_id     INTEGER NOT NULL REFERENCES jogos(id) ON DELETE CASCADE,
+    fonte       TEXT NOT NULL,              -- libretro | launchbox | igdb
+    ref         TEXT NOT NULL,              -- nome no libretro, arquivo no LaunchBox ou image_id do IGDB
+    incerta     INTEGER DEFAULT 0,
+    PRIMARY KEY (jogo_id, fonte)
+);
+CREATE TABLE IF NOT EXISTS capas_extras (  -- caixa 3D: imagens do LaunchBox (meta/launchbox.py)
+    jogo_id     INTEGER PRIMARY KEY REFERENCES jogos(id) ON DELETE CASCADE,
+    lombada     TEXT,
+    disco       TEXT,
+    cartucho    TEXT,
+    incerta     INTEGER DEFAULT 0
 );
 """
 COLUNAS_ARQUIVO = {"jogo_id": "INTEGER", "versao_chave": "TEXT", "versao_rotulo": "TEXT", "regiao": "TEXT",
@@ -115,8 +129,18 @@ NAO_VERSAO = "COALESCE(a.tipo,'') NOT IN ('dlc','update','avulso')"  # filtro SQ
 QUALIFICADORES = re.compile(r"^(Non-Redump|Unofficial|Source Code|RA|Private)\s*-\s*", re.I)
 
 
+# Caixa 3D: o card só pede lombada/disco/cartucho que existem (e que são do mesmo jogo da capa).
+_EXTRA = "CASE WHEN x.incerta=0 OR j.capa_fonte='launchbox' THEN x.{t} IS NOT NULL ELSE 0 END AS tem_{t}"
+EXTRAS_SQL = ", ".join(_EXTRA.format(t=t) for t in ("lombada", "disco", "cartucho"))
+EXTRAS_JOIN = " LEFT JOIN capas_extras x ON x.jogo_id=j.id "
+
+
 def preparar(con: sqlite3.Connection):
     con.executescript(ESQUEMA)
+    if not con.execute("SELECT 1 FROM capas_candidatas LIMIT 1").fetchone():  # 29/11: capas viraram candidatas
+        con.execute("INSERT OR IGNORE INTO capas_candidatas(jogo_id, fonte, ref, incerta) SELECT id, capa_fonte, "
+                    "capa_ref, COALESCE(capa_incerta, 0) FROM jogos WHERE capa_fonte IS NOT NULL AND capa_ref IS NOT NULL")
+        con.commit()
     cols = {r[1] for r in con.execute("PRAGMA table_info(arquivos)")}
     for c, t in COLUNAS_ARQUIVO.items():
         if c not in cols:
@@ -370,9 +394,9 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
                  limite: int = 60, offset: int = 0, ordem: str = "titulo", plataforma_ids=None,
                  so_x360: bool = False):
     sql = ("SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.so_extras, j.capa_fonte, j.capa_incerta, j.x360, "
-           "p.id AS plataforma_id, p.nome AS plataforma, p.curto, m.ano, m.nota, m.generos "
-           "FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id "
-           "WHERE j.qtd_versoes > 0 ")
+           "p.id AS plataforma_id, p.nome AS plataforma, p.curto, m.ano, m.nota, m.generos, " + EXTRAS_SQL +
+           " FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
+           + EXTRAS_JOIN + "WHERE j.qtd_versoes > 0 ")
     params: list = []
     termos = [t for t in re.split(r"\s+", q.strip()) if t]
     longos = [t for t in termos if len(t) >= 3]
@@ -406,9 +430,9 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
 def jogo(con, jogo_id: int):
     r = con.execute(
         "SELECT j.*, p.nome AS plataforma, p.curto, p.sistema, p.igdb_id, p.libretro_repo, "
-        "m.fonte AS meta_fonte, m.sinopse, m.generos, m.ano, m.nota, m.incerto AS meta_incerta, m.nome_fonte "
-        "FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id "
-        "WHERE j.id=?", (jogo_id,)).fetchone()
+        "m.fonte AS meta_fonte, m.sinopse, m.generos, m.ano, m.nota, m.incerto AS meta_incerta, m.nome_fonte, "
+        + EXTRAS_SQL + " FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
+        + EXTRAS_JOIN + "WHERE j.id=?", (jogo_id,)).fetchone()
     if not r:
         return None
     d = dict(r)

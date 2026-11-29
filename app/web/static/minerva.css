@@ -72,7 +72,7 @@ a { color: inherit; text-decoration: none; }
 .card { display: grid; gap: 6px; min-width: 0; position: relative; }
 .capa { position: relative; aspect-ratio: 3 / 4; background: var(--celula-2); border: 1px solid var(--linha); overflow: hidden; }
 .capa img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--curva), filter .3s; filter: saturate(.92); }
-.card:hover .capa img { transform: scale(1.03); filter: saturate(1.05); }
+.card:hover .capa:not(.caixa3d) img { transform: scale(1.03); filter: saturate(1.05); }
 .card:hover .capa { border-color: var(--linha-2); }
 .selo { position: absolute; left: 6px; bottom: 6px; background: var(--amarelo); color: #0a0a0a; font: 700 10px var(--mono); letter-spacing: .08em; padding: 2px 5px; }
 .incerta { position: absolute; right: 6px; bottom: 6px; background: rgba(10,10,10,.8); color: var(--amarelo); font-size: 9px; padding: 2px 4px; letter-spacing: .1em; }
@@ -83,9 +83,61 @@ a { color: inherit; text-decoration: none; }
 .vazio { color: var(--apagado); text-transform: none; letter-spacing: 0; font-size: 13px; padding: 24px 0; }
 .mais { grid-column: 1 / -1; color: var(--apagado); font-size: 10px; letter-spacing: .16em; text-align: center; padding: 14px; }
 
+/* caixa 3D: a capa é a frente, a lombada fica à esquerda; no hover a caixa vira e a mídia sai.
+   Medidas em unidades do quadro (cqw/cqh): servem igual para o card e para a capa grande da página do jogo.
+   --ar = largura/altura da capa (o JS corrige quando a imagem carrega); --prof = espessura / largura. */
+.caixa3d { container-type: size; background: none; border: 0; overflow: visible; perspective: 760px; }
+.caixa3d .cena { position: absolute; inset: 0; transform-style: preserve-3d; }
+.caixa3d .caixa { --w: min(82cqw, 90cqh * var(--ar)); --d: calc(var(--w) * var(--prof));
+  position: absolute; left: 50%; bottom: 4%; width: var(--w); height: calc(var(--w) / var(--ar));
+  transform-style: preserve-3d; transform: translateX(-50%) rotateY(24deg); transition: transform .65s var(--curva), opacity .35s; }
+.caixa3d img.frente { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: none;
+  transform: translateZ(var(--d)); backface-visibility: hidden; box-shadow: 0 14px 22px -10px rgba(0,0,0,.85); outline: 1px solid rgba(255,255,255,.06); outline-offset: -1px; }
+.caixa3d .lombada { position: absolute; left: 0; top: 0; width: var(--d); height: 100%; transform-origin: left center; transform: rotateY(-90deg);
+  background: var(--celula-2) center / 100% 100% no-repeat; }
+.caixa3d .lombada.falsa { background-size: auto 100%; background-position: left center; filter: brightness(.5) saturate(.8); }
+.f-flyer .caixa { transform: translateX(-50%) rotateY(10deg); }
+.caixa3d .selo, .caixa3d .incerta, .caixa3d .pos { z-index: 2; }
+
+.caixa3d .disco { position: absolute; top: 50%; left: 50%; width: min(78cqw, 80cqh); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  transform: translate(-34%, -50%) rotateY(-80deg) scale(.82); opacity: 0; transition: transform .65s var(--curva) .08s, opacity .3s .08s; }
+.caixa3d .giro { position: absolute; inset: 0; border-radius: 50%; }
+.caixa3d .disco .arte { position: absolute; inset: 0; border-radius: 50%; background: center / cover no-repeat;
+  -webkit-mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); }
+.caixa3d .disco.falso::before, .caixa3d .disco.falso::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 1; }
+.caixa3d .disco.falso::before { inset: 0; border: 1px solid rgba(255,255,255,.16); }
+.caixa3d .disco.falso::after { inset: 34%; border: 1px solid rgba(255,255,255,.22); background: rgba(10,10,10,.35); }
+.caixa3d .disco img, .caixa3d .cartucho img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: none;
+  opacity: 0; transition: opacity .3s; }
+.caixa3d .disco img.ok { opacity: 1; }
+.caixa3d .giro:has(img.ok) .arte { opacity: 0; }
+
+.caixa3d .cartucho { position: absolute; left: 50%; bottom: 6%; width: 70cqw; height: 70cqh; pointer-events: none;
+  transform: translate(-36%, 10%) scale(.86); opacity: 0; transition: transform .65s var(--curva) .08s, opacity .3s .08s; }
+.caixa3d .cartucho img.ok { opacity: 1; filter: drop-shadow(0 10px 12px rgba(0,0,0,.7)); }
+@keyframes girar { to { transform: rotate(1turn); } }
+@media (hover: hover) {
+  .card:hover .caixa3d:has(.disco, .cartucho) .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
+  .card:hover .caixa3d .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
+  .card:hover .caixa3d .disco .giro { animation: girar 2.4s linear infinite; }
+  .card:hover .caixa3d .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
+  .card:hover .caixa3d:not(:has(.disco, .cartucho)) .caixa { transform: translateX(-50%) rotateY(8deg); }
+  .grande:hover:has(.disco, .cartucho) .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
+  .grande:hover .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
+  .grande:hover .disco .giro { animation: girar 2.4s linear infinite; }
+  .grande:hover .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
+}
+.caixa3d.aberta .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
+.caixa3d.aberta .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
+.caixa3d.aberta .disco .giro { animation: girar 2.4s linear infinite; }
+.caixa3d.aberta .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
+.caixa3d.grande { aspect-ratio: 3 / 4; cursor: pointer; }
+.dica-midia { color: var(--apagado); }
+@media (hover: hover) { .dica-midia { display: none; } }
+
 /* página do jogo */
 .jogo { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: var(--gap); align-items: start; }
-@media (max-width: 760px) { .jogo { grid-template-columns: 1fr; } .jogo .capa-grande { max-width: 260px; } }
+@media (max-width: 760px) { .jogo { grid-template-columns: 1fr; } .jogo .capa-grande, .jogo .caixa3d.grande { max-width: 260px; } }
 .capa-grande { aspect-ratio: 3 / 4; border: 1px solid var(--linha); background: var(--celula-2); overflow: hidden; position: relative; }
 .capa-grande img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .jogo h2 { margin: 2px 0 10px; font-family: var(--grot); font-stretch: 62%; font-weight: 900; font-size: clamp(36px, 6vw, 64px); line-height: .9;

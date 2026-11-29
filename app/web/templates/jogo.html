@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "_caixa.html" import caixa %}
 {% block titulo %}{{ j.titulo }}{% endblock %}
 {% block corpo %}
 <section class="jogo">
   <div class="p">
-    <div class="capa-grande"><img src="/capas/{{ j.id }}?v=2" alt="Capa de {{ j.titulo }}"><span class="selo">{{ j.curto }}</span></div>
-    <p class="fonte" style="margin:8px 0 0">CAPA: {{ (j.capa_fonte or 'sem capa')|upper }}{% if j.capa_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}</p>
+    {% call caixa(j, grande=True) %}<span class="selo">{{ j.curto }}</span>{% endcall %}
+    <p class="fonte" style="margin:8px 0 0">CAPA: {{ (j.capa_fonte or 'sem capa')|upper }}{% if j.capa_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}{% set f = forma(j.curto) %}{% if (f.midia == 'gira' and (j.tem_disco or j.capa_fonte)) or (f.midia == 'sobe' and (j.tem_disco or j.tem_cartucho)) %}<span class="dica-midia"> · TOQUE NA CAIXA: {{ 'DISCO' if f.midia == 'gira' or j.tem_disco else 'CARTUCHO' }}</span>{% endif %}</p>
   </div>
   <div class="p">
     <div class="rot"><b>{{ j.plataforma }}</b><a href="/?plataforma={{ j.plataforma_id }}">← CATÁLOGO</a></div>

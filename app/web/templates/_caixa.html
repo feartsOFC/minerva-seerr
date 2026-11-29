@@ -1,0 +1,27 @@
+{#- Caixa 3D de um jogo. Uso: {% from "_caixa.html" import caixa %}{% call caixa(j) %}selos{% endcall %}
+    A capa é a frente; a lombada vem do LaunchBox (ou é a borda esquerda da própria capa, escurecida).
+    Ao passar o mouse (ou tocar, na página do jogo) a caixa vira de lado e a mídia sai: disco girando ou cartucho.
+    Lombada/disco/cartucho só são pedidos ao servidor quando existem (tem_*), e a mídia só no primeiro hover. -#}
+{% macro caixa(j, grande=False) -%}
+{%- set f = forma(j.curto) -%}
+{%- set capa = "/capas/%d?v=3" % j.id -%}
+{%- set gira = f.midia == 'gira' and (j.tem_disco or j.capa_fonte) -%}
+{%- set sobe = f.midia == 'sobe' and (j.tem_disco or j.tem_cartucho) -%}
+<div class="capa caixa3d f-{{ f.nome }}{% if grande %} grande{% endif %}" style="--ar:{{ f.ar }};--prof:{{ f.prof }}"
+     {%- if grande and (gira or sobe) %} x-data="{ a: false }" :class="a && 'aberta'" @click="a = !a" role="button" tabindex="0" @keydown.enter="a = !a" aria-label="Mostrar a mídia"{% endif %}>
+  <div class="cena">
+    <div class="caixa">
+      <img class="frente" src="{{ capa }}" alt="{{ 'Capa de ' ~ j.titulo if grande else '' }}"{% if not grande %} loading="lazy"{% endif %} decoding="async">
+      {%- if j.tem_lombada %}<i class="lombada" style="background-image:url(/capas/{{ j.id }}/lombada)"></i>
+      {%- else %}<i class="lombada falsa" style="background-image:url({{ capa }})"></i>{% endif %}
+    </div>
+    {%- if gira %}
+    <div class="disco{% if not j.tem_disco %} falso{% endif %}"><div class="giro"><i class="arte" style="background-image:url({{ capa }})"></i>
+      {%- if j.tem_disco %}<img data-src="/capas/{{ j.id }}/disco" alt="">{% endif %}</div></div>
+    {%- elif sobe %}
+    <div class="cartucho"><img data-src="/capas/{{ j.id }}/{{ 'disco' if j.tem_disco else 'cartucho' }}" alt=""></div>
+    {%- endif %}
+  </div>
+  {{- caller() if caller is defined }}
+</div>
+{%- endmacro %}

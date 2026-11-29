@@ -15,7 +15,7 @@ from ..catalog.titles import chave_titulo
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 API = "https://api.igdb.com/v4/"
-CAPA = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+CAPA = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/{image_id}.jpg"
 UA = "minerva-seerr/0.1"
 
 

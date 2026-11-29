@@ -3,7 +3,7 @@
 ```
  navegador ──(https)──▶ proxy reverso (opcional) ──▶ minerva-seerr :8000  (FastAPI + SQLite, um container)
                                                        │  índice (.torrent das coleções) ◀── cdn.minerva-archive.org
-                                                       │  capas e fichas ◀── libretro-thumbnails (GitHub) · IGDB (Twitch)
+                                                       │  capas e fichas ◀── libretro-thumbnails (GitHub) · IGDB (Twitch) · LaunchBox
                                                        │
                                                        ├─▶ qBittorrent (Web API v2): torrent da coleção entra PARADO,
                                                        │   prioridade 0 em tudo, liga só os arquivos pedidos e inicia
@@ -98,6 +98,24 @@ uma coleção muda.
   casa o nome com `difflib`. Uma trava de números impede pegar a continuação errada (Halo 2 ≠ Halo 3); casamento
   aproximado fica marcado como "incerto".
 - **IGDB**: token client-credentials da Twitch, limite de 4 req/s, busca pelo título dentro da plataforma.
+- **LaunchBox Games DB**: o banco aberto inteiro (`Metadata.zip`, ~110 MB) é baixado no máximo 1× por semana;
+  lemos só as plataformas do catálogo e guardamos um índice de ~9 MB (`data/capas/_listas/launchbox.json`:
+  título e nomes alternativos → frente, lombada, disco e cartucho, melhor região primeiro; o zip é apagado).
+  O casamento roda em lote depois de cada atualização do índice (ou `POST /api/capas/launchbox`, ou
+  `python -m app.meta.capas launchbox`, ~1,5 min). Chave igual ou sem espaços = certo; difflib ≥ 0,9 com a trava
+  de números = incerto (só para quem não tem casamento certo de outra fonte).
+- **Escolha da capa** (`capas.escolher`): cada fonte grava uma candidata em `capas_candidatas`; a melhor vai para
+  `jogos.capa_*`. Ordem: libretro certo → LaunchBox certo → IGDB certo → os três incertos, nessa ordem. O
+  libretro casa pelo nome exato do arquivo (região e revisão certas); o LaunchBox tem o scan na proporção real e
+  os extras da caixa 3D; o IGDB padroniza tudo em 3:4 (deforma caixa de SNES/PS1) e fica para os modernos. Se a
+  imagem escolhida falha no download, a candidata cai e a próxima assume. Libretro/LaunchBox desligados nos
+  ajustes saem da escolha; o IGDB desligado só para de consultar a API. Medido em 29/11: 6.161 trocas na primeira
+  rodada; jogos sem capa 13.364 → 10.064 (o resto é quase todo disco de demo/revista e jogo japonês obscuro).
+- **Caixa 3D** (`_caixa.html` + CSS, sem biblioteca): a capa é a frente de uma caixa em CSS 3D, com a proporção
+  real da imagem e a espessura do formato do console (DVD, CD, UMD, DS, estojo, papelão, flyer). Lombada, disco e
+  cartucho vêm de `/capas/{id}/lombada|disco|cartucho` (WebP com transparência, em cache), só quando o casamento
+  com o LaunchBox é certo ou a frente veio dele; o card só os pede quando existem, e a mídia só no primeiro hover.
+  Sem lombada, usa a borda da capa escurecida; sem arte do disco, a própria capa vira o disco.
 - As imagens são reduzidas para JPEG de 480 px (~40–90 KB) e ficam em `data/capas`. Falhas só são tentadas de
   novo depois de 7 dias. Sem capa, o app desenha um SVG no estilo da interface.
 
@@ -170,7 +188,7 @@ Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → ba
 | Tabela | Conteúdo |
 |---|---|
 | `colecoes`, `arquivos`, `busca` (FTS5) | índice: coleção, infohash, trackers, arquivos com `idx` (= `so=`), catálogo por arquivo |
-| `plataformas`, `jogos`, `metadados` | catálogo agrupado, capas, fichas do IGDB |
+| `plataformas`, `jogos`, `metadados`, `capas_candidatas`, `capas_extras` | catálogo agrupado, capas (candidatas por fonte e a escolhida), fichas do IGDB, extras da caixa 3D |
 | `usuarios`, `sessoes` | contas e sessões (30 dias) |
 | `pedidos`, `pedido_arquivos` | pedidos e arquivos de cada pedido (`subpasta` para DLC/updates) |
 | `ajustes` | configuração da tela de Ajustes, chaves do IGDB, token do link de configuração (só o hash) |
@@ -182,9 +200,9 @@ COLUMN`).
 
 | Rota | Quem |
 |---|---|
-| `GET /api/saude`, `/api/busca`, `/api/jogos`, `/api/jogos/{id}`, `/api/plataformas`, `/capas/{id}` | qualquer um na rede |
+| `GET /api/saude`, `/api/busca`, `/api/jogos`, `/api/jogos/{id}`, `/api/plataformas`, `/capas/{id}`, `/capas/{id}/{lombada,disco,cartucho}` | qualquer um na rede |
 | `POST /api/login`, `/api/logout`, `GET /api/eu` | sessão |
 | `POST /api/pedidos`, `GET /api/pedidos`, `POST /api/pedidos/{id}/cancelar` | usuário logado |
-| `POST /api/pedidos/{id}/aprovar`, `/api/indexador/atualizar`, `/api/capas/*`, `GET /api/qbit/teste` | admin |
+| `POST /api/pedidos/{id}/aprovar`, `/api/indexador/atualizar`, `/api/capas/*` (casar, launchbox, igdb/validar), `GET /api/qbit/teste` | admin |
 | `GET/POST /api/worker/entregas…`, `/api/worker/apagar…` | token do worker |
 | `/c/{código}`, `/configurar` | link de uso único |

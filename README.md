@@ -11,10 +11,17 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 - **Operar no dia a dia:** [docs/OPERACAO.md](docs/OPERACAO.md)
 - **Como funciona por dentro:** [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 
+![Caixas 3D: passando o mouse, a caixa vira e o disco ou cartucho sai](docs/img/caixa-3d.gif)
+
 ## O que tem
 
 - **Explorar**: busca rápida (SQLite FTS5), filtro por console, faixa "Em alta" e rolagem infinita.
-- **Página do jogo**: capa, sinopse, ano, nota e gênero (libretro-thumbnails + IGDB), versões agrupadas e, no
+- **Caixas 3D**: cada jogo aparece como a caixa de verdade, na proporção do console (DVD, CD, cartucho de
+  papelão…), com lombada. Passando o mouse (ou tocando, no celular), a caixa vira e o disco sai girando, ou o
+  cartucho sobe. Sem arte do disco, a própria capa vira o disco.
+- **Capas de três fontes**, escolhidas por certeza: libretro-thumbnails (nome exato do arquivo), LaunchBox Games
+  DB (scan em alta, com lombada, disco e cartucho) e IGDB. Casamento certo vence aproximado, de qualquer fonte.
+- **Página do jogo**: caixa, sinopse, ano, nota e gênero (IGDB), versões agrupadas e, no
   Xbox 360, um interruptor por DLC e por title update. O total é conferido contra o limite enquanto você escolhe.
 - **Solicitações**: progresso ao vivo, cancelar (na fila), apagar do servidor (baixando ou baixado, antes de ir
   para o PC; o dono nos próprios pedidos, o admin em todos), aprovar (admin) e repetir.
@@ -26,9 +33,9 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 - **Link de configuração de uso único** para criar o primeiro admin e colar chaves sem terminal.
 - Funciona no celular; visual "telemetria" (grafite, fonte mono, títulos condensados, acento amarelo).
 
-| Explorar | Página do jogo com DLCs |
-|---|---|
-| ![Explorar](docs/img/explorar.jpg) | ![Jogo](docs/img/jogo-dlc.jpg) |
+| Explorar | Página do jogo com DLCs | No iPhone |
+|---|---|---|
+| ![Explorar](docs/img/explorar.jpg) | ![Jogo](docs/img/jogo-dlc.jpg) | ![iPhone](docs/img/iphone.jpg) |
 
 ## Em uma linha cada
 
@@ -37,9 +44,9 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 | Backend | Python 3.13, FastAPI, SQLite (WAL, FTS5 trigram) |
 | Frontend | Jinja + HTMX + Alpine.js, servidos pelo próprio app (sem build, sem CDN de JS) |
 | Downloads | qBittorrent Web API v2 (torrent da coleção parado → prioridade 0 em tudo → liga só o pedido) |
-| Metadados | libretro-thumbnails (GitHub), IGDB (Twitch, opcional) |
+| Metadados | libretro-thumbnails (GitHub), LaunchBox Games DB (capas, lombada, disco, cartucho), IGDB (Twitch, opcional) |
 | Entrega | worker em Python no host: Wake-on-LAN, SSH + `tar`, aviso no Discord (opcional) |
-| Testes | 73 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
+| Testes | 105 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
 
 ## Coleções
 

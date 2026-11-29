@@ -48,7 +48,24 @@ def quando(ts) -> str:
 
 
 tpl.env.filters.update(tamanho=tamanho, quando=quando, q=lambda s: urllib.parse.quote(str(s)))
-tpl.env.globals.update(ROTULO_STATUS=ROTULO_STATUS)
+# Caixa 3D dos cards: formato (proporção até a capa carregar, profundidade em fração da largura) e mídia.
+# "gira" = disco redondo que gira (sem arte do disco, a própria capa vira o disco); "sobe" = cartucho/UMD/disquete
+# sai da caixa (só com a imagem do LaunchBox); flyer de arcade não tem mídia.
+FORMAS = {"dvd": (.71, .10, "gira"), "cd": (1.0, .08, "gira"), "umd": (.58, .12, "sobe"), "ds": (.9, .11, "sobe"),
+          "estojo": (.72, .13, "sobe"), "papelao": (.72, .20, "sobe"), "flyer": (.68, .02, None)}
+FORMA_DA_PLATAFORMA = {**dict.fromkeys(("X360", "XBOX", "PS2", "PS3", "GC", "WII"), "dvd"),
+                       **dict.fromkeys(("PS1", "SAT", "DC", "SCD", "PCECD"), "cd"),
+                       **dict.fromkeys(("MD", "SMS", "GG", "32X"), "estojo"),
+                       **dict.fromkeys(("ARC", "CPS1", "CPS2", "CPS3"), "flyer"), "PSP": "umd", "NDS": "ds"}
+
+
+def forma(curto: str) -> dict:
+    nome = FORMA_DA_PLATAFORMA.get(curto, "papelao")
+    ar, prof, midia = FORMAS[nome]
+    return {"nome": nome, "ar": ar, "prof": prof, "midia": midia}
+
+
+tpl.env.globals.update(ROTULO_STATUS=ROTULO_STATUS, forma=forma)
 
 
 def _con():
@@ -129,8 +146,9 @@ def em_alta(c, limite=12):
         return []
     marcas = ",".join("?" * len(ids))
     por_id = {r["id"]: dict(r) for r in c.execute(
-        f"SELECT j.id, j.titulo, j.tamanho_princ, p.curto, m.ano, m.nota FROM jogos j JOIN plataformas p "
-        f"ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id WHERE j.id IN ({marcas})", ids)}
+        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, p.curto, m.ano, m.nota, {catalogo.EXTRAS_SQL} "
+        f"FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
+        f"{catalogo.EXTRAS_JOIN}WHERE j.id IN ({marcas})", ids)}
     return [por_id[i] for i in ids if i in por_id]
 
 
@@ -324,7 +342,7 @@ def ajustes(request: Request, minerva_sessao: str | None = Cookie(None)):
             a = capas.ajustes(c)
             ctx.update(ped=pedidos.ajustes(c), stats=store.stats(c),
                        igdb_id=bool(a.get("igdb_client_id")), igdb_ligado=bool(a.get("igdb")),
-                       libretro_ligado=bool(a.get("libretro")), usuarios=usuarios.listar(c),
+                       libretro_ligado=bool(a.get("libretro")), launchbox_ligado=bool(a.get("launchbox")), usuarios=usuarios.listar(c),
                        com_meta=c.execute("SELECT COUNT(*) FROM metadados").fetchone()[0],
                        com_capa=c.execute("SELECT COUNT(*) FROM jogos WHERE capa_fonte IS NOT NULL").fetchone()[0],
                        total_jogos=c.execute("SELECT COUNT(*) FROM jogos WHERE qtd_versoes>0").fetchone()[0])
@@ -397,12 +415,13 @@ async def salvar_pedidos(request: Request, minerva_sessao: str | None = Cookie(N
 
 @rota.post("/ajustes/capas", response_class=HTMLResponse)
 def salvar_capas(igdb_id: str = Form(""), igdb_secret: str = Form(""), libretro: str = Form(""), igdb: str = Form(""),
-                 minerva_sessao: str | None = Cookie(None)):
+                 launchbox: str = Form(""), minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         if not _admin(c, minerva_sessao):
             return _res(False, "só o admin")
         store.definir_ajuste(c, "capas_libretro", libretro == "on")
+        store.definir_ajuste(c, "capas_launchbox", launchbox == "on")
         if igdb_id.strip():
             store.definir_ajuste(c, "igdb_client_id", igdb_id.strip())
         if igdb_secret.strip():

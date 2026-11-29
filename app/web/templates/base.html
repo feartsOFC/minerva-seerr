@@ -7,10 +7,29 @@
 <title>{% block titulo %}Minerva{% endblock %} · Minerva</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/minerva.css?v=7">
+<link rel="stylesheet" href="/static/minerva.css?v=9">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230a0a0a'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%234af626' stroke-width='2'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23ffd23f'/%3E%3C/svg%3E">
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/alpine.min.js" defer></script>
+<script>
+// caixa 3D: proporção real da capa quando ela carrega; lombada/disco/cartucho só no primeiro hover/toque
+(() => {
+  const ar = i => { const c = i.closest(".caixa3d"); if (c && i.naturalWidth)
+    c.style.setProperty("--ar", Math.min(1.5, Math.max(.55, i.naturalWidth / i.naturalHeight)).toFixed(3)); };
+  const todas = r => r.querySelectorAll && r.querySelectorAll("img.frente").forEach(i => i.complete && ar(i));
+  document.addEventListener("load", e => e.target.classList && e.target.classList.contains("frente") && ar(e.target), true);
+  document.addEventListener("DOMContentLoaded", () => todas(document));
+  document.addEventListener("htmx:afterSwap", e => todas(e.target));
+  document.addEventListener("pointerover", e => {
+    const alvo = e.target.closest && e.target.closest(".card, .caixa3d");
+    const c = alvo && (alvo.classList.contains("caixa3d") ? alvo : alvo.querySelector(".caixa3d"));
+    if (!c || c.dataset.midia) return;
+    c.dataset.midia = "1";
+    c.querySelectorAll("img[data-src]").forEach(i => {
+      i.onload = () => i.classList.add("ok"); i.onerror = () => i.remove(); i.src = i.dataset.src; });
+  });
+})();
+</script>
 </head>
 <body>
 <div class="hud">
