@@ -4,6 +4,10 @@ Fluxo de status:
   aguardando_aprovacao → aguardando_vez → na_fila → baixando → baixado → entregando → entregue
                                        ↘ sem_espaco (volta sozinho quando liberar)  ↘ erro / cancelado
 aguardando_vez: ainda não foi para o qBit porque já há `baixando_max` pedidos baixando (padrão 1; 0 = sem limite).
+Dono travado: se a entrega de um pedido no PC falha (PC desligado, cópia caiu), a fila DESSE dono para — os pedidos
+dele que estavam baixando voltam para aguardando_vez (arquivos desligados no qBit, o que já baixou fica) e nenhum
+outro começa — até o pedido que falhou ser entregue ou cancelado. Assim o PC não volta com 5 jogos para copiar de
+uma vez. O worker também entrega no máximo um pedido por dono a cada rodada.
 A fila anda por ordem de pedido na sincronização (a cada 20 s), quando um pedido termina de baixar ou sai.
 Quem faz a entrega no PC é o worker do host (WoL, cópia, conferência); o app só diz o que está pronto
 e, quando o worker confirma, tira o arquivo do torrent (e o torrent inteiro, se ninguém mais usa).
@@ -66,6 +70,7 @@ NO_QBIT = ("na_fila", "baixando", "pausado", "baixado", "entregando")
 EM_DOWNLOAD = ("na_fila", "baixando", "pausado")   # ocupam vaga de download (baixado já libera a vaga)
 ESPERANDO_VAGA = ("aguardando_vez", "sem_espaco")
 MSG_VEZ = "esperando a vez — começa quando o download atual terminar"
+MSG_DONO = "parado: a entrega do pedido #{pid} no PC falhou — continua quando ele for entregue (ou cancelado)"
 CONFERIR_A_CADA = 300   # s entre conferências dos arquivos ligados no qBit (ver conferir)
 _ultima_conferencia = 0.0
 PADROES = {
@@ -92,6 +97,8 @@ def preparar(con):
     con.executescript(ESQUEMA)
     if "subpasta" not in {r[1] for r in con.execute("PRAGMA table_info(pedido_arquivos)")}:
         con.execute("ALTER TABLE pedido_arquivos ADD COLUMN subpasta TEXT DEFAULT ''")
+    if "falha_entrega" not in {r[1] for r in con.execute("PRAGMA table_info(pedidos)")}:
+        con.execute("ALTER TABLE pedidos ADD COLUMN falha_entrega REAL")  # quando a entrega no PC falhou
 
 
 def pasta_windows(texto: str) -> str:
@@ -215,8 +222,43 @@ def vagas(con) -> int | None:
     return max(0, maximo - n)
 
 
+def travado(con, usuario_id: int) -> int | None:
+    """Pedido do dono cuja entrega falhou e ainda não foi entregue (None = fila do dono andando)."""
+    r = con.execute("SELECT id FROM pedidos WHERE usuario_id=? AND falha_entrega IS NOT NULL "
+                    "AND status IN ('baixado','entregando') ORDER BY id LIMIT 1", (usuario_id,)).fetchone()
+    return r[0] if r else None
+
+
+def travar_dono(con, pid_falhou: int, qb: Qbit) -> list:
+    """A entrega do pedido falhou: os pedidos do mesmo dono que estão no download voltam para a fila (arquivos
+    desligados no qBit; o que já baixou fica no disco e continua de onde parou). Devolve os ids parados."""
+    (uid,) = con.execute("SELECT usuario_id FROM pedidos WHERE id=?", (pid_falhou,)).fetchone()
+    parados = []
+    for (pid,) in con.execute(f"SELECT id FROM pedidos WHERE usuario_id=? AND id!=? AND status IN "
+                              f"({','.join('?' * len(EM_DOWNLOAD))}) ORDER BY id", (uid, pid_falhou, *EM_DOWNLOAD)).fetchall():
+        p = pedido(con, pid)
+        _marcar(con, pid, "aguardando_vez", MSG_DONO.format(pid=pid_falhou))  # antes de desligar: não conta mais como uso
+        for infohash in {f["infohash"] for f in p["arquivos"]}:
+            ids = [f["qbit_index"] for f in p["arquivos"] if f["infohash"] == infohash and f["qbit_index"] is not None
+                   and not _usados_por_outros(con, pid, infohash, f["qbit_index"])]
+            try:
+                if ids and qb.torrent(infohash):
+                    qb.prioridade(infohash, ids, 0)
+            except ErroQbit as e:
+                log.warning("pedido %s: falha ao parar no qBit: %s", pid, e)
+        parados.append(pid)
+    if parados:
+        log.warning("entrega do #%s falhou: pedidos do mesmo dono parados: %s", pid_falhou, parados)
+    return parados
+
+
 def entrar(con, pid: int, qb: Qbit) -> bool:
     """Manda o pedido para o qBit se houver vaga; senão ele espera a vez. True se foi enviado (ou tentou)."""
+    (uid,) = con.execute("SELECT usuario_id FROM pedidos WHERE id=?", (pid,)).fetchone()
+    t = travado(con, uid)
+    if t:
+        _marcar(con, pid, "aguardando_vez", MSG_DONO.format(pid=t))
+        return False
     if vagas(con) == 0:
         _marcar(con, pid, "aguardando_vez", MSG_VEZ)
         return False
@@ -324,10 +366,17 @@ def sincronizar(con, qb: Qbit) -> dict:
     resumo = {"atualizados": 0, "reenviados": 0}
     _atualizar(con, qb, resumo)
     enviados = 0
-    for (pid,) in con.execute(f"SELECT id FROM pedidos WHERE status IN ({','.join('?' * len(ESPERANDO_VAGA))}) "
-                              "ORDER BY id", ESPERANDO_VAGA).fetchall():
+    for pid, uid in con.execute(f"SELECT id, usuario_id FROM pedidos WHERE status IN "
+                                f"({','.join('?' * len(ESPERANDO_VAGA))}) ORDER BY id", ESPERANDO_VAGA).fetchall():
+        t = travado(con, uid)
+        if t:  # dono com entrega falhando: não começa nada dele (e não ocupa a vez dos outros)
+            msg = MSG_DONO.format(pid=t)
+            if pedido(con, pid)["erro"] != msg:
+                _marcar(con, pid, "aguardando_vez", msg)
+            continue
         if vagas(con) == 0:
-            if pedido(con, pid)["status"] == "sem_espaco":
+            q = pedido(con, pid)
+            if q["status"] == "sem_espaco" or (q["erro"] or "").startswith("parado:"):
                 _marcar(con, pid, "aguardando_vez", MSG_VEZ)
             continue
         enviar(con, pid, qb)
@@ -466,11 +515,15 @@ def do_jogo(con, jogo_id: int, usuario_id: int):
 # ------------------------------------------------------------------------------------------- worker
 
 def entregas_pendentes(con) -> list:
-    """O que o worker do host deve copiar: pedidos baixados (e 'entregando' parados há mais de 2 h)."""
-    ids = con.execute("SELECT id FROM pedidos WHERE status='baixado' OR (status='entregando' AND atualizado_em<?) "
+    """O que o worker do host deve copiar: pedidos baixados (e 'entregando' parados há mais de 2 h) — no máximo UM
+    por dono a cada rodada (o mais antigo), para o PC que volta não receber tudo de uma vez."""
+    ids = con.execute("SELECT id, usuario_id FROM pedidos WHERE status='baixado' OR (status='entregando' AND atualizado_em<?) "
                       "ORDER BY id", (time.time() - 7200,)).fetchall()
-    saida = []
-    for (pid,) in ids:
+    saida, donos = [], set()
+    for pid, uid in ids:
+        if uid in donos:
+            continue
+        donos.add(uid)
         p = pedido(con, pid)
         saida.append({"id": pid, "usuario": p["usuario"], "pc": p["pc"], "titulo": p["titulo"],
                       "plataforma": p["plataforma"], "versao": p["versao_rotulo"], "tamanho": p["tamanho"],
@@ -481,7 +534,9 @@ def entregas_pendentes(con) -> list:
     return saida
 
 
-def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: str | None, qb: Qbit) -> dict:
+def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: str | None, qb: Qbit,
+                    falhou: bool = False) -> dict:
+    """falhou=True: a cópia para o PC não deu certo (o pedido volta para 'baixado') → trava a fila do dono."""
     if status not in ("entregando", "entregue", "erro", "baixado"):
         raise ErroPedido("status inválido")
     p = pedido(con, pid)
@@ -491,5 +546,12 @@ def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: s
     if status == "entregue":
         extra["entregue_em"] = time.time()
         extra["progresso"] = 1
+        extra["falha_entrega"] = None
+    elif falhou:
+        extra["falha_entrega"] = time.time()
     _marcar(con, pid, status, mensagem if status in ("erro", "baixado") else None, **extra)  # baixado+msg = aguardando
-    return liberar(con, pid, qb) if status == "entregue" else {}
+    if status == "entregue":
+        return liberar(con, pid, qb)
+    if falhou:
+        return {"parados": travar_dono(con, pid, qb)}
+    return {}

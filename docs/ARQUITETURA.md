@@ -125,6 +125,18 @@ uma coleção muda.
 Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → baixado → entregando → entregue` (mais `sem_espaco`,
 `pausado`, `erro`, `cancelado`).
 
+## 5b. Dono travado (entrega falhou)
+
+- Quando o worker não consegue copiar um pedido para o PC (`falhou=true` no relato), o pedido volta para `baixado`
+  com `pedidos.falha_entrega` preenchido e a **fila desse dono para**: os pedidos dele que estavam no download voltam
+  para `aguardando_vez` (arquivos desligados no qBit; o que já baixou fica no disco e continua de onde parou) e
+  nenhum outro pedido dele começa. A vaga vai para os outros donos.
+- A fila do dono volta a andar sozinha quando o pedido que falhou é entregue ou cancelado.
+- Motivo: sem isso, com 5 pedidos na fila e o PC desligado, os 5 baixavam e o PC, ao voltar, recebia tudo de uma vez
+  (HD do servidor saturado). Esperar o horário (faixa bloqueada) não trava a fila.
+- `GET /api/worker/entregas` devolve no máximo **um pedido por dono** (o mais antigo) a cada rodada, e o worker pula
+  os outros pedidos de um PC que acabou de falhar na mesma rodada (nada de um WoL de 6 min por pedido).
+
 ## 6. Entrega (worker no host)
 
 - `GET /api/worker/entregas` (header `X-Minerva-Token`) lista os pedidos `baixado` e os `entregando` parados há

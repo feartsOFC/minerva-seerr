@@ -210,6 +210,71 @@ class TestPedidos(unittest.TestCase):
         self.assertEqual(pedidos.pedido(self.con, c["id"])["status"], "baixando")
         pedidos.cancelar(self.con, c["id"], self.qb)
 
+    def test_entrega_falhou_trava_a_fila_do_dono(self):
+        self.con.execute("UPDATE ajustes SET valor='1' WHERE chave='ped_baixando_max'")
+        a = self._pedir(self.lucas, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
+        b = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        c = self._pedir(self.lucas, "Forza Motorsport 3", "USA")
+        d = self._pedir(self.bruno, "Halo 3", "Brazil")
+        self.qb.lista[2]["progress"] = 1.0                                       # GH3 (a) baixou
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual(pedidos.pedido(self.con, b["id"])["status"], "baixando")  # próximo do lucas começou
+        self.assertIn("Halo 3 (USA, Europe).zip", self.qb.ligados())
+        # worker: PC do lucas desligado, cópia do a falhou
+        r = pedidos.relatar_entrega(self.con, a["id"], "baixado", "cópia falhou", None, self.qb, falhou=True)
+        self.assertEqual(r["parados"], [b["id"]])
+        q = pedidos.pedido(self.con, b["id"])
+        self.assertEqual((q["status"], q["erro"]), ("aguardando_vez", pedidos.MSG_DONO.format(pid=a["id"])))
+        self.assertNotIn("Halo 3 (USA, Europe).zip", self.qb.ligados())       # desligado no qBit, nada apagado
+        self.assertIsNotNone(self.qb.torrent(self.qb.hash))
+        pedidos.sincronizar(self.con, self.qb)                                   # lucas travado: a vez vai para o bruno
+        self.assertEqual(pedidos.pedido(self.con, d["id"])["status"], "baixando")
+        for x in (b, c):
+            q = pedidos.pedido(self.con, x["id"])
+            self.assertEqual((q["status"], q["erro"]), ("aguardando_vez", pedidos.MSG_DONO.format(pid=a["id"])))
+        self.assertEqual([e["id"] for e in pedidos.entregas_pendentes(self.con)], [a["id"]])
+        # PC voltou: a foi entregue → fila do lucas anda de novo (depois do download do bruno)
+        pedidos.relatar_entrega(self.con, a["id"], "entregue", None, "D:/x", self.qb)
+        self.assertIsNone(pedidos.travado(self.con, self.lucas["id"]))
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual(pedidos.pedido(self.con, b["id"])["erro"], pedidos.MSG_VEZ)  # esperando a vaga do bruno
+        self.qb.lista[1]["progress"] = 1.0                                       # Halo Brazil (d) baixou
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual(pedidos.pedido(self.con, b["id"])["status"], "baixando")
+        self.assertIn("Halo 3 (USA, Europe).zip", self.qb.ligados())           # religado, continua de onde parou
+
+    def test_novo_pedido_de_dono_travado_espera(self):
+        a = self._pedir(self.lucas, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
+        self.qb.lista[2]["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        pedidos.relatar_entrega(self.con, a["id"], "baixado", "cópia falhou", None, self.qb, falhou=True)
+        b = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        self.assertEqual((b["status"], b["erro"]), ("aguardando_vez", pedidos.MSG_DONO.format(pid=a["id"])))
+        c = self._pedir(self.bruno, "Halo 3", "Brazil")                        # outro dono segue normal
+        self.assertEqual(c["status"], "na_fila")
+        pedidos.cancelar(self.con, a["id"], self.qb)                             # cancelar o que falhou destrava
+        pedidos.sincronizar(self.con, self.qb)
+        q = pedidos.pedido(self.con, b["id"])
+        self.assertEqual((q["status"], q["erro"]), ("baixando", None))
+
+    def test_um_por_dono_por_rodada_de_entrega(self):
+        a = self._pedir(self.lucas, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
+        b = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        c = self._pedir(self.bruno, "Halo 3", "Brazil")
+        for i in (0, 1, 2):
+            self.qb.lista[i]["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual([e["id"] for e in pedidos.entregas_pendentes(self.con)], [a["id"], c["id"]])
+        pedidos.relatar_entrega(self.con, a["id"], "entregue", None, "D:/x", self.qb)
+        self.assertIn(b["id"], [e["id"] for e in pedidos.entregas_pendentes(self.con)])
+
+    def test_espera_de_horario_nao_trava(self):
+        a = self._pedir(self.lucas, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
+        self.qb.lista[2]["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        pedidos.relatar_entrega(self.con, a["id"], "baixado", "vai depois do horário de ponta", None, self.qb)
+        self.assertIsNone(pedidos.travado(self.con, self.lucas["id"]))
+
     def test_sem_espaco_respeita_a_vez(self):
         self.con.execute("UPDATE ajustes SET valor='1' WHERE chave='ped_baixando_max'")
         self.qb.livre = 10 * GB

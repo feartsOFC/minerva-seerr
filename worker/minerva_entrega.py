@@ -53,11 +53,12 @@ def app(caminho, corpo=None):
         return json.loads(r.read() or b"null")
 
 
-def relatar(pid, status, mensagem=None, destino=None):
+def relatar(pid, status, mensagem=None, destino=None, falhou=False):
     if TESTE:
         print(f"  [app] #{pid} → {status} {mensagem or ''} {destino or ''}")
         return {}
-    return app(f"/api/worker/entregas/{pid}", {"status": status, "mensagem": mensagem, "destino": destino}) or {}
+    return app(f"/api/worker/entregas/{pid}", {"status": status, "mensagem": mensagem, "destino": destino,
+                                                     "falhou": falhou}) or {}
 
 
 def avisar(pid, texto):
@@ -145,6 +146,7 @@ def main():
                     ARQ_TORRENT.setdefault(a["qbit_nome"], []).append(t)
     raiz = base.raiz_midia()
     acordados = set()
+    pc_falhou = set()  # PC que falhou nesta rodada: não tenta os outros pedidos dele (nem outro WoL de 6 min)
 
     for p in pend:
         pid, pc = p["id"], base.PCS.get(p["pc"] or "")
@@ -153,6 +155,9 @@ def main():
             log(f"#{pid}: usuário {p['usuario']} sem PC configurado")
             if primeira_vez(pid, "sem_pc"):
                 relatar(pid, "erro", f"o usuário {p['usuario']} não tem PC configurado")
+            continue
+        if p["pc"] in pc_falhou:
+            log(f"#{pid}: pulado — a entrega anterior para o {pc['nome']} falhou nesta rodada")
             continue
         motivo = base.bloqueado(p["tamanho"] / base.VELOCIDADE + 600)
         if motivo:
@@ -204,10 +209,15 @@ def main():
             est.pop(str(pid), None)
         except Exception as e:  # noqa: BLE001
             log(f"#{pid}: falhou: {e}")
-            relatar(pid, "baixado", f"cópia falhou, tento de novo em 5 min: {str(e)[:200]}")
+            pc_falhou.add(p["pc"])
+            r = relatar(pid, "baixado", f"cópia falhou, tento de novo em 5 min: {str(e)[:200]}", falhou=True)
             if primeira_vez(pid, "erro_copia"):
+                parados = r.get("parados") or []
                 avisar(pid, f"❌ Não consegui copiar {rotulo} para o {pc['nome']}: {str(e)[:300]}\n"
-                            "Continua no servidor; tento de novo a cada 5 min (sem repetir este aviso).")
+                            "Continua no servidor; tento de novo a cada 5 min (sem repetir este aviso)."
+                            + (f"\n⏸️ Os outros pedidos de {p['usuario']} ({', '.join('#' + str(x) for x in parados)}) "
+                               "pararam e voltam quando este for entregue." if parados else
+                               f"\n⏸️ Os próximos pedidos de {p['usuario']} só começam depois que este for entregue."))
 
     if base.MODO_COPIA and not TESTE:
         base.MODO_COPIA.fim()  # retoma os torrents antes de desligar os PCs

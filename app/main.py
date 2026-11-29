@@ -330,10 +330,11 @@ def worker_entregas():
 
 
 @app.post("/api/worker/entregas/{pid}", dependencies=[Depends(worker_autorizado)])
-def worker_relatar(pid: int, status: str = Body(...), mensagem: str | None = Body(None), destino: str | None = Body(None)):
+def worker_relatar(pid: int, status: str = Body(...), mensagem: str | None = Body(None), destino: str | None = Body(None),
+                   falhou: bool = Body(False)):
     c = _con()
     try:
-        return pedidos.relatar_entrega(c, pid, status, mensagem, destino, pedidos.cliente(c))
+        return pedidos.relatar_entrega(c, pid, status, mensagem, destino, pedidos.cliente(c), falhou=falhou)
     except pedidos.ErroPedido as e:
         raise HTTPException(400, str(e)) from e
     finally:
