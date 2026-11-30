@@ -70,6 +70,7 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 720px) { .grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .card { display: grid; gap: 6px; min-width: 0; position: relative; }
+.card:hover { z-index: 3; }
 .capa { position: relative; aspect-ratio: 3 / 4; background: var(--celula-2); border: 1px solid var(--linha); overflow: hidden; }
 .capa img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--curva), filter .3s; filter: saturate(.92); }
 .card:hover .capa:not(.caixa3d) img { transform: scale(1.03); filter: saturate(1.05); }
@@ -83,54 +84,70 @@ a { color: inherit; text-decoration: none; }
 .vazio { color: var(--apagado); text-transform: none; letter-spacing: 0; font-size: 13px; padding: 24px 0; }
 .mais { grid-column: 1 / -1; color: var(--apagado); font-size: 10px; letter-spacing: .16em; text-align: center; padding: 14px; }
 
-/* caixa 3D: a capa é a frente, a lombada fica à esquerda; no hover a caixa vira e a mídia sai.
-   Medidas em unidades do quadro (cqw/cqh): servem igual para o card e para a capa grande da página do jogo.
+/* caixa 3D: a capa é a frente, a lombada fica à esquerda. Aberta (hover no card, hover/toque na capa grande), a caixa
+   anda para a esquerda e vira até ~64° (a arte continua à vista) e a mídia desliza de dentro dela para a direita.
+   Um estado só, --k (0 fechada → 1 aberta), move tudo; os atrasos também dependem de --k: abrindo, a caixa sai
+   primeiro e a mídia depois; fechando, a mídia volta primeiro e a caixa depois. O giro do disco é do minerva.js
+   (acelera e freia, e para onde estava). Medidas em unidades do quadro (cqw/cqh), iguais no card e na capa grande.
    --ar = largura/altura da capa (o JS corrige quando a imagem carrega); --prof = espessura / largura. */
-.caixa3d { container-type: size; background: none; border: 0; overflow: visible; perspective: 760px; }
-.caixa3d .cena { position: absolute; inset: 0; transform-style: preserve-3d; }
-.caixa3d .caixa { --w: min(82cqw, 90cqh * var(--ar)); --d: calc(var(--w) * var(--prof));
-  position: absolute; left: 50%; bottom: 4%; width: var(--w); height: calc(var(--w) / var(--ar));
-  transform-style: preserve-3d; transform: translateX(-50%) rotateY(24deg); transition: transform .65s var(--curva), opacity .35s; }
+.caixa3d { container-type: size; background: none; border: 0; overflow: visible; perspective: 760px;
+  --k: 0; --lev: 0; --rest: 24deg; --mola: cubic-bezier(.22, 1.18, .36, 1); }
+.f-flyer { --rest: 10deg; }
+@media (hover: hover) {
+  .card:hover .caixa3d:has(.disco, .cartucho), .caixa3d.grande:hover:has(.disco, .cartucho) { --k: 1; }
+  .card:hover .caixa3d:not(:has(.disco, .cartucho)) { --lev: 1; }
+}
+.caixa3d.aberta { --k: 1; }
+/* sombra no chão: alarga quando a mídia sai, encolhe quando a caixa só levanta */
+.caixa3d::before { content: ""; position: absolute; left: 50%; bottom: 1%; width: 78cqw; height: 8cqw; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(0,0,0,.7), transparent);
+  transform: translateX(-50%) scaleX(calc(1 + .3 * var(--k) - .12 * var(--lev))); opacity: calc(.85 - .3 * var(--lev));
+  transition: transform .7s var(--curva), opacity .7s var(--curva); }
+.caixa3d .cena { position: absolute; inset: 0; transform-style: preserve-3d;
+  --w: min(82cqw, 90cqh * var(--ar)); --h: calc(var(--w) / var(--ar)); --d: calc(var(--w) * var(--prof)); }
+.caixa3d .caixa { position: absolute; left: 50%; bottom: 4%; width: var(--w); height: var(--h); transform-style: preserve-3d;
+  transform: translateX(calc(-50% - 27cqw * var(--k))) translateY(calc(-3.5cqh * var(--lev) - 1.5cqh * var(--k)))
+             translateZ(calc(var(--w) * -.18 * var(--k))) rotateY(calc(var(--rest) + (64deg - var(--rest)) * var(--k) + (8deg - var(--rest)) * var(--lev)));
+  transition: transform .75s var(--curva) calc(.12s - .12s * var(--k)); }
 .caixa3d img.frente { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: none;
   transform: translateZ(var(--d)); backface-visibility: hidden; box-shadow: 0 14px 22px -10px rgba(0,0,0,.85); outline: 1px solid rgba(255,255,255,.06); outline-offset: -1px; }
+/* enquanto a capa carrega: o contorno da caixa no lugar, e ela aparece sem estalo */
+.caixa3d .caixa::before { content: ""; position: absolute; inset: 0; transform: translateZ(calc(var(--d) - 1px)); background: var(--celula-2);
+  outline: 1px solid var(--linha); outline-offset: -1px; transition: opacity .4s; }
+.caixa3d .caixa:has(img.pronta)::before { opacity: 0; }
+.js .caixa3d img.frente { opacity: 0; transition: opacity .45s ease-out; }
+.js .caixa3d img.frente.pronta { opacity: 1; }
 .caixa3d .lombada { position: absolute; left: 0; top: 0; width: var(--d); height: 100%; transform-origin: left center; transform: rotateY(-90deg);
   background: var(--celula-2) center / 100% 100% no-repeat; }
 .caixa3d .lombada.falsa { background-size: auto 100%; background-position: left center; filter: brightness(.5) saturate(.8); }
-.f-flyer .caixa { transform: translateX(-50%) rotateY(10deg); }
 .caixa3d .selo, .caixa3d .incerta, .caixa3d .pos { z-index: 2; }
 
-.caixa3d .disco { position: absolute; top: 50%; left: 50%; width: min(78cqw, 80cqh); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
-  transform: translate(-34%, -50%) rotateY(-80deg) scale(.82); opacity: 0; transition: transform .65s var(--curva) .08s, opacity .3s .08s; }
+/* disco: parte do meio da caixa (escondido atrás da capa) e desliza para a direita; o brilho fica parado enquanto a arte gira */
+.caixa3d .disco { position: absolute; top: calc(96cqh - var(--h) / 2); left: 50%; width: min(var(--w), var(--h)) ; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  filter: drop-shadow(0 10px 12px rgba(0,0,0,.55));
+  transform: translate(calc(-50% + 24% * var(--k)), -50%) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.86 + .06 * var(--k)));
+  opacity: var(--k);
+  transition: transform .8s var(--mola) calc(.1s * var(--k)), opacity .06s linear calc(.5s - .5s * var(--k)); }
 .caixa3d .giro { position: absolute; inset: 0; border-radius: 50%; }
 .caixa3d .disco .arte { position: absolute; inset: 0; border-radius: 50%; background: center / cover no-repeat;
   -webkit-mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); }
-.caixa3d .disco.falso::before, .caixa3d .disco.falso::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 1; }
-.caixa3d .disco.falso::before { inset: 0; border: 1px solid rgba(255,255,255,.16); }
-.caixa3d .disco.falso::after { inset: 34%; border: 1px solid rgba(255,255,255,.22); background: rgba(10,10,10,.35); }
+.caixa3d .disco::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; opacity: .55;
+  background: conic-gradient(from 215deg, transparent 0 4%, rgba(255,255,255,.22) 9%, transparent 15% 50%, rgba(255,255,255,.14) 56%, transparent 62%);
+  -webkit-mask: radial-gradient(circle, transparent 0 13%, #000 13.5% 96%, transparent 97%); mask: radial-gradient(circle, transparent 0 13%, #000 13.5% 96%, transparent 97%); }
+.caixa3d .disco.falso .giro::before, .caixa3d .disco.falso .giro::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 1; }
+.caixa3d .disco.falso .giro::before { inset: 0; border: 1px solid rgba(255,255,255,.16); }
+.caixa3d .disco.falso .giro::after { inset: 34%; border: 1px solid rgba(255,255,255,.22); background: rgba(10,10,10,.35); }
 .caixa3d .disco img, .caixa3d .cartucho img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: none;
   opacity: 0; transition: opacity .3s; }
 .caixa3d .disco img.ok { opacity: 1; }
 .caixa3d .giro:has(img.ok) .arte { opacity: 0; }
 
+/* cartucho (e UMD/disquete): sai de dentro da caixa subindo para a direita e assenta */
 .caixa3d .cartucho { position: absolute; left: 50%; bottom: 6%; width: 70cqw; height: 70cqh; pointer-events: none;
-  transform: translate(-36%, 10%) scale(.86); opacity: 0; transition: transform .65s var(--curva) .08s, opacity .3s .08s; }
+  transform: translate(calc(-50% + 20% * var(--k)), calc(8% - 12% * var(--k))) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.88 + .12 * var(--k)));
+  opacity: var(--k);
+  transition: transform .8s var(--mola) calc(.1s * var(--k)), opacity .06s linear calc(.5s - .5s * var(--k)); }
 .caixa3d .cartucho img.ok { opacity: 1; filter: drop-shadow(0 10px 12px rgba(0,0,0,.7)); }
-@keyframes girar { to { transform: rotate(1turn); } }
-@media (hover: hover) {
-  .card:hover .caixa3d:has(.disco, .cartucho) .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
-  .card:hover .caixa3d .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
-  .card:hover .caixa3d .disco .giro { animation: girar 2.4s linear infinite; }
-  .card:hover .caixa3d .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
-  .card:hover .caixa3d:not(:has(.disco, .cartucho)) .caixa { transform: translateX(-50%) rotateY(8deg); }
-  .grande:hover:has(.disco, .cartucho) .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
-  .grande:hover .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
-  .grande:hover .disco .giro { animation: girar 2.4s linear infinite; }
-  .grande:hover .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
-}
-.caixa3d.aberta .caixa { transform: translateX(calc(-50% - 34cqw)) translateZ(calc(var(--w) * -.5)) rotateY(80deg); }
-.caixa3d.aberta .disco { transform: translate(-36%, -50%) rotateY(0) scale(1); opacity: 1; }
-.caixa3d.aberta .disco .giro { animation: girar 2.4s linear infinite; }
-.caixa3d.aberta .cartucho { transform: translate(-36%, -4%) scale(1); opacity: 1; }
 .caixa3d.grande { aspect-ratio: 3 / 4; cursor: pointer; }
 .dica-midia { color: var(--apagado); }
 @media (hover: hover) { .dica-midia { display: none; } }
@@ -179,7 +196,8 @@ a { color: inherit; text-decoration: none; }
   transition: width 1.2s var(--curva); }
 .st { font-size: 10px; letter-spacing: .14em; font-weight: 600; white-space: nowrap; }
 .st.verde { color: var(--verde); } .st.amarelo { color: var(--amarelo); } .st.vermelho { color: var(--vermelho); } .st.apagado { color: var(--apagado); }
-.st.amarelo::before { content: "● "; animation: pisca 1.2s steps(1) infinite; }
+.st.amarelo::before { content: "● "; animation: pulsa 1.8s ease-in-out infinite; }
+@keyframes pulsa { 50% { opacity: .2; } }
 @keyframes pisca { 50% { opacity: 0; } }
 
 /* status do pedido na página do jogo */
@@ -255,7 +273,30 @@ a { color: inherit; text-decoration: none; }
 .login .botao { width: 100%; margin-top: 8px; }
 .cursor { display: inline-block; width: .55em; height: 1em; background: var(--verde); vertical-align: -2px; animation: pisca 1s steps(1) infinite; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+/* movimento geral: entrada dos cards, troca de página, estados de botões e busca */
+.card.entra { animation: entra .5s var(--curva) both; animation-delay: calc(min(var(--i, 0), 16) * 28ms); }
+@keyframes entra { from { opacity: 0; transform: translateY(10px); } }
+.card h3 { transition: color .2s; }
+.card:hover h3 { color: #fff; }
+.abas a, .chip, .versao, .botao, .botao.sec, .pedido .bts button, .link, .barra .quem button, .liga input, .campo input, .campo select, .busca {
+  transition: color .16s, background-color .16s, border-color .16s, filter .16s, transform .12s; }
+.botao:active:not(:disabled), .chip:active, .pedido .bts button:active { transform: translateY(1px); }
+.grade { transition: opacity .25s; }
+.filtros:has(.busca.htmx-request) ~ .p .grade { opacity: .4; }
+
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: .18s ease-in both sai; }
+::view-transition-new(root) { animation: .28s cubic-bezier(.2, .8, .1, 1) .06s both chega; }
+@keyframes sai { to { opacity: 0; } }
+@keyframes chega { from { opacity: 0; transform: translateY(6px); } }
+::view-transition-group(capa) { animation-duration: .55s; animation-timing-function: cubic-bezier(.2, .8, .1, 1); }
+::view-transition-old(capa), ::view-transition-new(capa) { animation-duration: .3s; }
+.jogo .caixa3d.grande { view-transition-name: capa; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  @view-transition { navigation: none; }
+}
 
 /* DLC e atualizações na página do jogo */
 .rot.comp { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--linha); }

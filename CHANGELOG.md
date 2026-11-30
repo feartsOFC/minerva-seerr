@@ -2,6 +2,19 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.5.0] — 30/11/2026
+
+### Mudou
+- Animações da caixa 3D refeitas: a caixa vira só até ~64° (a capa continua à vista) e o disco ou cartucho sai de trás dela, sólido, com uma leve mola; ao fechar, a mídia volta primeiro e a caixa depois. Sombra no chão e reflexo de luz parado sobre o disco.
+- O disco acelera ao abrir e freia ao fechar, parando onde estava (antes começava girando no máximo e voltava ao zero num salto).
+- Cards sem mídia levantam e endireitam no hover.
+
+### Novo
+- Do card para a página do jogo, a caixa "voa" até a capa grande (e volta), nos navegadores com View Transitions.
+- Cards entram em cascata curta (página, busca, carregar mais); capas aparecem com fade sobre o contorno da caixa; a grade escurece durante a busca.
+- Transições curtas em botões, chips e versões; o "●" de em andamento pulsa em vez de piscar.
+- Tudo respeita "reduzir movimento" do sistema.
+
 ## [0.4.0] — 29/11/2026
 Primeira versão marcada; reúne tudo desde 26/11.
 

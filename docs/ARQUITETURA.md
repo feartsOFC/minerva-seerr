@@ -116,6 +116,12 @@ uma coleção muda.
   cartucho vêm de `/capas/{id}/lombada|disco|cartucho` (WebP com transparência, em cache), só quando o casamento
   com o LaunchBox é certo ou a frente veio dele; o card só os pede quando existem, e a mídia só no primeiro hover.
   Sem lombada, usa a borda da capa escurecida; sem arte do disco, a própria capa vira o disco.
+- **Movimento** (`static/minerva.css` + `static/minerva.js`): um estado só, `--k` (0 fechada → 1 aberta), move caixa,
+  mídia e sombra, e os atrasos também dependem dele — abrindo, a caixa vira (~64°, a arte continua à vista) e a
+  mídia sai de trás dela com uma leve mola; fechando, a mídia volta primeiro. O giro do disco é uma Web Animation
+  cuja velocidade sobe e desce em ~1 s (para no ângulo em que estava). Também: cards entram em cascata curta, capas
+  aparecem com fade sobre o contorno da caixa, a grade escurece durante a busca, e o card "vira" a capa grande da
+  página do jogo (View Transitions entre documentos, nome `capa`). `prefers-reduced-motion` desliga tudo.
 - As imagens são reduzidas para JPEG de 480 px (~40–90 KB) e ficam em `data/capas`. Falhas só são tentadas de
   novo depois de 7 dias. Sem capa, o app desenha um SVG no estilo da interface.
 
