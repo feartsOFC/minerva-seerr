@@ -67,7 +67,8 @@ class TestWeb(unittest.TestCase):
 
     def test_paginas(self):
         cl = self.cliente("bruno", "senha-boa-1")
-        for url in ("/", "/solicitacoes", "/ajustes", "/parcial/catalogo?q=zzz", "/parcial/solicitacoes"):
+        for url in ("/", "/solicitacoes", "/ajustes", "/parcial/catalogo?q=zzz", "/parcial/catalogo?q=zzz&plataforma=",
+                    "/parcial/catalogo?q=zzz&plataforma=&extras=false&offset=48", "/parcial/solicitacoes"):
             self.assertEqual(cl.get(url).status_code, 200, url)
         self.assertIn("PEDIDOS E LIMITES", cl.get("/ajustes").text)
         self.assertEqual(cl.get("/static/minerva.css").status_code, 200)

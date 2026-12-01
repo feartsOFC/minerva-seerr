@@ -287,7 +287,8 @@ a { color: inherit; text-decoration: none; }
   transition: color .16s, background-color .16s, border-color .16s, filter .16s, transform .12s; }
 .botao:active:not(:disabled), .chip:active, .pedido .bts button:active { transform: translateY(1px); }
 .grade { transition: opacity .25s; }
-.filtros:has(.busca.htmx-request) ~ .p .grade { opacity: .4; }
+/* durante a busca a grade escurece (com hx-indicator, o htmx marca o indicador #buscando, não o formulário) */
+body:has(#buscando.htmx-request) #grade { opacity: .4; }
 
 @view-transition { navigation: auto; }
 ::view-transition-old(root) { animation: .18s ease-in both sai; }
@@ -297,6 +298,12 @@ a { color: inherit; text-decoration: none; }
 ::view-transition-group(capa) { animation-duration: .55s; animation-timing-function: cubic-bezier(.2, .8, .1, 1); }
 ::view-transition-old(capa), ::view-transition-new(capa) { animation-duration: .3s; }
 .jogo .caixa3d.grande { view-transition-name: capa; }
+.caixa3d.voando, .caixa3d.fechando { --k: 0 !important; --lev: 0 !important; }
+.caixa3d.fechando .caixa { transition: transform .32s var(--curva); }
+.caixa3d.fechando .disco, .caixa3d.fechando .cartucho { transition: transform .26s var(--curva), opacity .1s linear .16s; }
+.caixa3d.fechando::before { transition: transform .3s var(--curva), opacity .3s var(--curva); }
+.caixa3d.voando, .caixa3d.voando *, .caixa3d.voando::before { transition: none !important; }
+.caixa3d.voando .disco, .caixa3d.voando .cartucho { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

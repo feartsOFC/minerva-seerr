@@ -193,9 +193,11 @@ def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, 
 
 
 @rota.get("/parcial/catalogo", response_class=HTMLResponse)
-def parcial_catalogo(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
+def parcial_catalogo(request: Request, q: str = "", plataforma: str = "", extras: bool = False,
                      offset: int = Query(0, ge=0), r36s: bool = False, x360: bool = False,
                      minerva_sessao: str | None = Cookie(None)):
+    # a busca ao vivo e o "carregando mais" mandam plataforma= vazio quando é "Todas" (antes dava 422)
+    plataforma = int(plataforma) if plataforma.strip().isdigit() else None
     c = _con()
     try:
         if not _usuario(c, minerva_sessao):

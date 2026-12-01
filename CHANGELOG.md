@@ -2,6 +2,17 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.5.2] — 30/11/2026
+
+### Corrigido
+- Busca ao vivo e "carregando mais" com "Todas" selecionado davam erro 422 e não atualizavam a grade (o formulário mandava `plataforma=` vazio).
+- Página do jogo e solicitações: a atualização a cada 5 s trocava a lista inteira, fechando o "MAGNET ENVIADO", recriando as miniaturas, reiniciando o pulso do "●" e fazendo a barra pular. Agora só o pedido que mudou é trocado, a barra anda do valor antigo até o novo e o pulso segue num relógio só.
+- A grade escurece durante uma busca demorada (o seletor nunca casava desde a 0.5.0).
+
+### Mudou
+- Clicar num card aberto fecha a caixa rapidamente enquanto a página do jogo carrega, e ela voa fechada até a capa grande (antes aparecia um disco "fantasma" no meio do voo).
+- Voltando do jogo, a capa só voa para o card se a imagem dele já carregou (senão pousava numa caixa vazia).
+
 ## [0.5.1] — 30/11/2026
 
 ### Corrigido

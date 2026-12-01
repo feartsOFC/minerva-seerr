@@ -87,12 +87,56 @@
   document.addEventListener("DOMContentLoaded", () => { preparar(document); entrar(document); });
   document.addEventListener("htmx:afterSwap", e => { preparar(e.target); entrar(e.target.parentNode || e.target); });
 
+  // ---- listas que se atualizam a cada 5 s (#status no jogo, #lista nas solicitações): em vez de trocar tudo (o que
+  // fechava o "MAGNET ENVIADO", recriava as miniaturas, reiniciava o pulso do "●" e fazia a barra pular), troca só o
+  // pedido que mudou, mantendo <details> aberto e imagens, e a barra anda do valor antigo até o novo
+  const itens = r => { const c = r.children.length === 1 && r.firstElementChild.children.length && r.firstElementChild.matches("div:not([class*=meu])") ? r.firstElementChild : r;
+    return { c, l: [...c.children] }; };
+  const pulsoNoRelogio = () => { if (!calmo.matches) document.getAnimations().forEach(a => { if (a.animationName === "pulsa" || a.animationName === "pisca") a.startTime = 0; }); };
+  const mesclar = (alvo, html) => {
+    const t = document.createElement("template"); t.innerHTML = html;
+    const v = itens(alvo), n = itens(t.content);
+    const mesmos = v.l.length === n.l.length && v.l.every((x, i) => x.tagName === n.l[i].tagName && x.className === n.l[i].className)
+      && (v.c === alvo) === (n.c === t.content);
+    if (!mesmos) { alvo.innerHTML = html; if (window.htmx) htmx.process(alvo); return pulsoNoRelogio(); }
+    v.l.forEach((velho, i) => {
+      const novo = n.l[i];
+      if (velho.isEqualNode(novo)) return;
+      const ab = [...velho.querySelectorAll("details")].map(d => d.open);
+      novo.querySelectorAll("details").forEach((d, k) => { if (ab[k]) d.open = true; });
+      const imgs = [...velho.querySelectorAll("img")];
+      novo.querySelectorAll("img").forEach(im => { const o = imgs.find(x => x.getAttribute("src") === im.getAttribute("src")); if (o) im.replaceWith(o); });
+      const larg = [...velho.querySelectorAll(".barrinha i")].map(b => b.style.width);
+      velho.replaceWith(novo); if (window.htmx) htmx.process(novo);
+      novo.querySelectorAll(".barrinha i").forEach((b, k) => {
+        if (calmo.matches || larg[k] === undefined || larg[k] === b.style.width) return;
+        const fim = b.style.width; b.style.width = larg[k]; void b.offsetWidth; b.style.width = fim; });
+    });
+    pulsoNoRelogio();
+  };
+  document.addEventListener("htmx:beforeSwap", e => {
+    const alvo = e.detail.target;
+    if (!alvo || !alvo.matches || !alvo.matches("#status, #lista") || !e.detail.xhr || e.detail.xhr.status !== 200) return;
+    e.detail.shouldSwap = false;
+    mesclar(alvo, e.detail.serverResponse);
+  });
+  document.addEventListener("DOMContentLoaded", pulsoNoRelogio);
+
   // ---- card → página do jogo: a caixa do card vira a capa grande (View Transitions entre documentos)
   const nomear = c => { document.querySelectorAll(".caixa3d[style*='view-transition-name']").forEach(x => x.style.viewTransitionName = ""); if (c) c.style.viewTransitionName = "capa"; };
   document.addEventListener("click", e => {
     const a = e.target.closest && e.target.closest("a.card[href^='/jogo/']");
-    if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) nomear(a.querySelector(".caixa3d"));
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    const c = a.querySelector(".caixa3d"); nomear(c);
+    if (c && document.startViewTransition) c.classList.add("fechando");   // fecha rápido enquanto a página do jogo carrega
   }, true);
+  // na hora da foto da página que sai, a caixa que vai voar é fechada sem transição e sem mídia: aberta (virada a 70°
+  // com o disco fora) ela se misturava com a capa grande fechada e aparecia um disco "fantasma" no meio do voo
+  addEventListener("pageswap", e => {
+    if (!e.viewTransition) return;
+    document.querySelectorAll(".caixa3d").forEach(c => { if (getComputedStyle(c).viewTransitionName === "capa") c.classList.add("voando"); });
+  });
+  addEventListener("pageshow", () => document.querySelectorAll(".caixa3d.voando, .caixa3d.fechando").forEach(c => c.classList.remove("voando", "fechando")));
   // voltando do jogo para a lista (sem bfcache; com bfcache o card clicado ainda tem o nome): o card daquele jogo recebe a capa
   addEventListener("pagereveal", e => {
     if (!e.viewTransition) return;
@@ -102,6 +146,10 @@
     const card = [...document.querySelectorAll(`a.card[href="/jogo/${m[1]}"] .caixa3d`)].find(c => {
       const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
     if (!card) return;
+    // só voa para o card se a capa dele já está carregada (senão a capa grande pousaria numa caixa vazia)
+    const img = card.querySelector("img.frente");
+    if (!img || !img.complete || !img.naturalWidth) return;
+    img.style.transition = "none"; pronta(img);
     nomear(card);
     e.viewTransition.finished.finally(() => { card.style.viewTransitionName = ""; });
   });
