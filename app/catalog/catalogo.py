@@ -103,6 +103,15 @@ CONHECIDAS = {
     "Arcade - FinalBurn Neo": ("Arcade", "ARC", 52),
     "eXo - DOS": ("DOS", "DOS", 13),
     "eXo - ScummVM": ("ScummVM", "SCUMM", None),
+    "Atari - Atari Lynx": ("Atari Lynx", "LYNX", 61),
+    "Coleco - ColecoVision": ("ColecoVision", "COLECO", 68),
+    "Mattel - Intellivision": ("Intellivision", "INTV", 67),
+    "GCE - Vectrex": ("Vectrex", "VECTX", 70),
+    "Sega - SG-1000": ("SG-1000", "SG1K", 84),
+    "Magnavox - Odyssey 2": ("Odyssey 2", "ODY2", 133),
+    "Nintendo - Virtual Boy": ("Virtual Boy", "VB", 87),
+    "Nintendo - Pokemon Mini": ("Pokémon Mini", "PMINI", 166),
+    "SNK - Neo Geo CD": ("Neo Geo CD", "NGCD", 136),
 }
 # Repositório do libretro-thumbnails quando o nome não é o sistema com "_" no lugar de espaço.
 LIBRETRO = {
@@ -116,6 +125,8 @@ LIBRETRO = {
     "NEC - PC Engine CD & TurboGrafx CD": "NEC_-_PC_Engine_CD_-_TurboGrafx-CD",
     **{s: "FBNeo_-_Arcade_Games" for s, _ in arcade.SISTEMAS},
     arcade.SISTEMA_PADRAO: "FBNeo_-_Arcade_Games",
+    "Atari - Atari Lynx": "Atari_-_Lynx",
+    "Magnavox - Odyssey 2": "Magnavox_-_Odyssey2",
     "eXo - DOS": "DOS",
     "eXo - ScummVM": "ScummVM",
 }
@@ -392,7 +403,8 @@ def plataformas(con):
 
 def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_extras: bool = False,
                  limite: int = 60, offset: int = 0, ordem: str = "titulo", plataforma_ids=None,
-                 so_x360: bool = False):
+                 so_x360: bool = False, xbox_so_retro: int | None = None):
+    """xbox_so_retro = id da plataforma Xbox clássico: dela, só os que rodam no 360 (aba XBOX 360)."""
     sql = ("SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.so_extras, j.capa_fonte, j.capa_incerta, j.x360, "
            "p.id AS plataforma_id, p.nome AS plataforma, p.curto, m.ano, m.nota, m.generos, " + EXTRAS_SQL +
            " FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
@@ -417,6 +429,9 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
         params += ids
     if so_x360:
         sql += "AND j.x360=1 "
+    if xbox_so_retro:
+        sql += "AND (j.plataforma_id != ? OR j.x360=1) "
+        params.append(xbox_so_retro)
     if not incluir_extras:
         sql += "AND j.so_extras=0 "
     sql += {"titulo": "ORDER BY j.titulo COLLATE NOCASE ",

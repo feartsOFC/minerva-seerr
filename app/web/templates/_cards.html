@@ -9,6 +9,6 @@
 {% if inicio %}<p class="vazio">Nada encontrado. Tente menos palavras ou outra plataforma.</p>{% endif %}
 {% endfor %}
 {% if jogos|length == 48 %}
-<div class="mais" hx-get="/parcial/catalogo?q={{ q|q }}&plataforma={{ plataforma or '' }}&extras={{ 'true' if extras else 'false' }}&offset={{ offset }}{% if r36s %}&r36s=true{% endif %}{% if x360 %}&x360=true{% endif %}"
+<div class="mais" hx-get="/parcial/catalogo?q={{ q|q }}&plataforma={{ plataforma or '' }}&extras={{ 'true' if extras else 'false' }}&offset={{ offset }}{% if r36s %}&r36s=true{% endif %}{% if x360 %}&x360=true{% endif %}{% if a360 %}&a360=true{% endif %}"
      hx-trigger="revealed" hx-swap="outerHTML">CARREGANDO MAIS…</div>
 {% endif %}

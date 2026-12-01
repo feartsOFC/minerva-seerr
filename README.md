@@ -53,7 +53,8 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 Padrão: Redump Xbox 360, Xbox (clássico) e PS2, No-Intro SNES e N64 (BigEndian), mais as DLCs e os title updates do Xbox 360, e os
 consoles do **R36S** (lista `R36S` em `app/config.py`): Atari 2600/5200/7800, NES, Master System, Mega Drive, Sega CD,
 32X, Game Boy/Color/Advance, Game Gear, Neo Geo Pocket/Color, WonderSwan/Color, PC Engine/CD, PlayStation, MSX/MSX2,
-Nintendo DS, PSP, Dreamcast, Saturn, **Arcade** (FinalBurn Neo, separado em Neo Geo, CPS1, CPS2, CPS3 e o resto) e
+Nintendo DS, PSP, Dreamcast, Saturn, Atari Lynx, ColecoVision, Intellivision, Vectrex, SG-1000, Odyssey 2,
+Virtual Boy, Pokémon Mini, Neo Geo CD, **Arcade** (FinalBurn Neo, separado em Neo Geo, CPS1, CPS2, CPS3 e o resto) e
 **DOS/ScummVM** (eXoDOS e eXoScummVM). PICO-8 não existe no Minerva.
 `MINERVA_COLECOES` no `.env` troca a lista (separada por `;`; `*` = as ~1.050 coleções do índice).
 
@@ -69,11 +70,26 @@ conhecidos. Regerar a lista: `python -m app.catalog.xbox360 atualizar`.
 ## Aba R36S
 
 Mostra só o que roda no R36S original (RK3326, 1 GB, ArkOS). As plataformas marcadas com `~` (N64, DS, PSP,
-Dreamcast, Saturn) rodam só parte dos jogos. Cada plataforma mostra a pasta do cartão do ArkOS e o que fazer com o
+Dreamcast, Saturn, Virtual Boy, Neo Geo CD) rodam só parte dos jogos. Cada plataforma mostra a pasta do cartão do ArkOS e o que fazer com o
 arquivo (os de CD vêm em `.zip` e precisam ser descompactados ou convertidos para `.chd`). A lista fica em
 `app/catalog/r36s.py`.
 
 ![Aba R36S](docs/img/r36s.jpg)
+
+## Aba Xbox 360
+
+O que roda num Xbox 360 desbloqueado por software (BadAvatar), em dois grupos:
+
+- **Sem mod**: jogos do próprio 360 e os de Xbox clássico da lista oficial de retrocompatibilidade. O console roda
+  com o software dele mesmo; o desbloqueio só serve para abrir a cópia do HD pelo Aurora (num 360 de fábrica, só com
+  o disco). Xbox clássico fora da lista não roda no 360, nem com mod, e fica fora da aba.
+- **Com mod · emulador**: consoles leves pelos emuladores homebrew (RetroArch 360, PCSXR 360, Mupen64-360,
+  FB Alpha 360) — NES, SNES, Game Boy/Color/Advance, Mega Drive, Master System, Game Gear, SG-1000, Sega CD,
+  PC Engine e Atari 2600; PlayStation, N64 e Arcade com `~` (só parte dos jogos; o FB Alpha do 360 usa romsets antigos).
+
+A página do jogo mostra o grupo, o emulador e a dica. A lista fica em `app/catalog/console360.py`.
+
+![Aba Xbox 360](docs/img/xbox360-aba.jpg)
 
 ## Rodando rápido
 

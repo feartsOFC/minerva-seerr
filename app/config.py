@@ -48,6 +48,16 @@ R36S = [
     "Redump - Sony - PlayStation Portable",
     "Redump - Sega - Dreamcast",
     "Redump - Sega - Saturn",
+    # consoles leves acrescentados em 30/11/2026 (pedido de um usuário: mais plataformas para o R36S)
+    "No-Intro - Atari - Atari Lynx (LNX)",
+    "No-Intro - Coleco - ColecoVision",
+    "No-Intro - Mattel - Intellivision",
+    "No-Intro - GCE - Vectrex",
+    "No-Intro - Sega - SG-1000",
+    "No-Intro - Magnavox - Odyssey 2",
+    "No-Intro - Nintendo - Virtual Boy",
+    "No-Intro - Nintendo - Pokemon Mini",
+    "Redump - SNK - Neo Geo CD",
 ]
 _col = os.environ.get("MINERVA_COLECOES", "").strip()
 COLECOES = None if _col == "*" else ([c.strip() for c in _col.split(";") if c.strip()] or MVP + R36S)

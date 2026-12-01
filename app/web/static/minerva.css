@@ -31,7 +31,7 @@ a { color: inherit; text-decoration: none; }
 .barra { display: flex; align-items: center; gap: 18px; padding: 8px 14px; flex-wrap: wrap; }
 .barra h1 { margin: 0; font-family: var(--grot); font-stretch: 125%; font-weight: 900; font-size: 22px; letter-spacing: -.01em; line-height: 1; }
 .barra .sub { color: var(--verde); font-size: 10px; letter-spacing: .14em; }
-.abas { display: flex; gap: 2px; }
+.abas { display: flex; gap: 2px; flex-wrap: wrap; max-width: 100%; }  /* no celular as 5 abas quebram linha em vez de sair da tela */
 .abas a, .chip { font: 600 10px var(--mono); letter-spacing: .16em; color: var(--apagado); background: transparent; border: 1px solid var(--linha);
   padding: 5px 10px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; text-transform: uppercase; }
 .abas a:hover, .chip:hover { color: var(--texto); border-color: var(--linha-2); }
@@ -341,3 +341,9 @@ body:has(#buscando.htmx-request) #grade { opacity: .4; }
 /* Xbox clássico que roda no 360 */
 .capa .selo.s360 { top: 6px; bottom: auto; background: var(--verde); }
 .r36s-jogo code { font: 500 11px var(--mono); color: var(--texto); }
+
+/* aba XBOX 360: grupos "sem mod" / "com mod" nos chips e o selo do modo na página do jogo */
+.chips .grupo { flex-basis: 100%; font: 600 9px var(--mono); letter-spacing: .18em; color: var(--apagado); margin: 6px 0 0; }
+.chips .grupo:first-child { margin-top: 0; }
+.r36s-jogo .modo { font: 700 9.5px var(--mono); letter-spacing: .14em; color: #0a0a0a; background: var(--verde); padding: 1px 5px; margin-right: 4px; }
+.r36s-jogo .modo.mod { background: var(--amarelo, #ffd23f); }

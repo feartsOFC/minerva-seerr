@@ -45,6 +45,14 @@ class TestWeb(unittest.TestCase):
         self.assertIn('href="/r36s"', r.text)
         self.assertEqual(cl.get("/parcial/catalogo?r36s=true").status_code, 200)
 
+    def test_aba_xbox360(self):
+        cl = self.cliente("lucas", "senha-boa-2")
+        r = cl.get("/x360")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("SEM MOD E COM MOD", r.text)
+        self.assertIn('href="/x360"', r.text)
+        self.assertEqual(cl.get("/parcial/catalogo?a360=true&plataforma=").status_code, 200)
+
     def test_apagar_so_dono_ou_admin(self):
         from app import config, pedidos
         from app.indexer import store

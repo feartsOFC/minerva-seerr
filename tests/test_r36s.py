@@ -135,6 +135,9 @@ class TestAbaR36S(unittest.TestCase):
         self.assertIsNone(r36s.nivel("Microsoft - Xbox 360"))
         for s in r36s.PLATAFORMAS:  # toda plataforma da aba tem nome amigável e capa no libretro
             self.assertIn(s, catalogo.CONHECIDAS, s)
+        self.assertEqual(r36s.nivel("Atari - Atari Lynx"), "bom")
+        self.assertEqual(r36s.nivel("Nintendo - Virtual Boy"), "parcial")
+        self.assertEqual(catalogo.LIBRETRO["Magnavox - Odyssey 2"], "Magnavox_-_Odyssey2")
 
     def test_colecoes_do_r36s_viram_plataformas_da_aba(self):
         from app import config

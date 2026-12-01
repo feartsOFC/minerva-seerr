@@ -2,6 +2,21 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.6.0] — 30/11/2026
+
+### Novo
+- Aba **Xbox 360** (pedido de um usuário), para o 360 desbloqueado por software (BadAvatar), em dois grupos:
+  - **Sem mod**: jogos de Xbox 360 e os de Xbox clássico da lista oficial de retrocompatibilidade (os de fora da lista
+    não aparecem e a página deles diz que não rodam nem com mod).
+  - **Com mod · emulador**: NES, SNES, Game Boy/Color/Advance, Mega Drive, Master System, Game Gear, SG-1000, Sega CD,
+    PC Engine e Atari 2600; PlayStation, N64 e Arcade marcados `~` (só parte dos jogos).
+  - A página do jogo mostra o selo SEM MOD / COM MOD, o emulador e a dica.
+- **R36S**: 9 consoles leves novos — Atari Lynx, ColecoVision, Intellivision, Vectrex, SG-1000, Odyssey 2, Pokémon Mini,
+  e Virtual Boy e Neo Geo CD (`~`), com pasta do ArkOS, BIOS necessária e capas (libretro e LaunchBox).
+
+### Corrigido
+- No celular, as abas quebram em duas linhas em vez de empurrar "Ajustes" para fora da tela.
+
 ## [0.5.2] — 30/11/2026
 
 ### Corrigido

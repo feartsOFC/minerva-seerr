@@ -5,6 +5,8 @@
 <section class="p filtros">
   {% if r36s %}
   <div class="rot"><b>R36S</b><span>RODA NO CONSOLE · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
+  {% elif a360 %}
+  <div class="rot"><b>XBOX 360</b><span>SEM MOD E COM MOD · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
   {% else %}
   <div class="rot"><b>CATÁLOGO</b><span>MINERVA ARCHIVE · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
   {% endif %}
@@ -15,16 +17,27 @@
     <input type="hidden" name="plataforma" value="{{ plataforma or '' }}">
     {% if r36s %}<input type="hidden" name="r36s" value="true">{% endif %}
     {% if x360 %}<input type="hidden" name="x360" value="true">{% endif %}
+    {% if a360 %}<input type="hidden" name="a360" value="true">{% endif %}
     <span id="buscando" class="htmx-indicator">BUSCANDO…</span>
   </form>
   <nav class="chips" aria-label="Plataformas">
     <a class="chip" href="{{ base }}?q={{ q|q }}" aria-pressed="{{ 'true' if not plataforma and not x360 else 'false' }}">Todas</a>
-    {% if not r36s and n360 %}<a class="chip x360" href="/?x360=true&q={{ q|q }}" aria-pressed="{{ 'true' if x360 else 'false' }}" title="Jogos de Xbox clássico que rodam no Xbox 360 (lista oficial de retrocompatibilidade)">XBOX→360<b>{{ n360 }}</b></a>{% endif %}
+    {% if not r36s and not a360 and n360 %}<a class="chip x360" href="/?x360=true&q={{ q|q }}" aria-pressed="{{ 'true' if x360 else 'false' }}" title="Jogos de Xbox clássico que rodam no Xbox 360 (lista oficial de retrocompatibilidade)">XBOX→360<b>{{ n360 }}</b></a>{% endif %}
+    {% if a360 %}
+    <span class="grupo" title="O 360 roda com o software dele mesmo">SEM MOD</span>
+    {% for p in plats if p.modo == 'nativo' %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
+    <span class="grupo" title="Emuladores homebrew no 360 desbloqueado (BadAvatar)">COM MOD · EMULADOR</span>
+    {% for p in plats if p.modo == 'emulador' %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
+    {% else %}
     {% for p in plats %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
+    {% endif %}
     <label><input type="checkbox" {% if extras %}checked{% endif %} onchange="location.href='{{ base }}?extras='+(this.checked?'true':'false')+'&plataforma={{ plataforma or '' }}&q={{ q|q }}'"> Demos e betas</label>
   </nav>
   {% if x360 %}
   <p class="aviso-r36s"><b>Xbox clássico no Xbox 360</b> · só os {{ n360 }} jogos da lista oficial de retrocompatibilidade da Microsoft (fechada em 2007). O HD do 360 precisa dos arquivos de retrocompatibilidade. No 360 desbloqueado (RGH/JTAG), converta o ISO para pasta com <code>extract-xiso</code> e abra o <code>default.xbe</code> pelo Aurora; no 360 original, só gravando o disco.</p>
+  {% endif %}
+  {% if a360 %}
+  <p class="aviso-r36s">{% if atual %}<b>{{ atual.nome }}</b> · {% if atual.modo == 'nativo' %}sem mod · {{ atual.dica }}{% else %}com mod · emulador <b>{{ atual.emulador }}</b>{% if atual.nivel == 'parcial' %} · <em>roda só parte dos jogos</em>{% endif %}{% if atual.dica %} · {{ atual.dica }}{% endif %}{% endif %}{% else %}Xbox 360 desbloqueado por software (BadAvatar). <b>Sem mod</b>: jogos do próprio 360 e os de Xbox clássico da lista oficial de retrocompatibilidade — o console roda com o software dele; o desbloqueio só abre a cópia do HD pelo Aurora (num 360 de fábrica, só com o disco). <b>Com mod</b>: consoles leves por emuladores homebrew; <em>~</em> = roda só parte dos jogos.{% endif %}</p>
   {% endif %}
   {% if r36s %}
   <p class="aviso-r36s">{% if atual %}<b>{{ atual.nome }}</b> · pasta <code>{{ atual.pasta }}</code> no cartão{% if atual.nivel == 'parcial' %} · <em>roda só parte dos jogos</em>{% endif %}{% if atual.dica %} · {{ atual.dica }}{% endif %}{% else %}R36S original (RK3326, 1 GB, ArkOS). <em>~</em> = roda só parte dos jogos (os 2D e os mais leves). Cada plataforma mostra a pasta do cartão e o que fazer com o arquivo.{% endif %}</p>
@@ -47,7 +60,7 @@
 {% endif %}
 
 <section class="p">
-  <div class="rot"><b>{{ 'RESULTADOS' if q else ('XBOX QUE RODA NO 360' if x360 else 'TODOS OS JOGOS') }}</b><span>A–Z</span></div>
+  <div class="rot"><b>{{ 'RESULTADOS' if q else ('XBOX QUE RODA NO 360' if x360 else ('RODA NO XBOX 360' if a360 else 'TODOS OS JOGOS')) }}</b><span>A–Z</span></div>
   <div class="grade" id="grade">{% include "_cards.html" %}</div>
 </section>
 {% endblock %}

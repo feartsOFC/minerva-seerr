@@ -25,7 +25,8 @@ app/
   config.py          caminhos (MINERVA_DADOS), URL do índice, coleções padrão
   indexer/           bencode, torrent/infohash, magnet, banco (SQLite + FTS5 trigram), atualização, CLI
   catalog/           análise de nomes No-Intro/Redump (titles.py), catálogo por jogo/versão/complemento,
-                     arcade.py (DAT do FBNeo) e r36s.py (o que roda no R36S)
+                     arcade.py (DAT do FBNeo), r36s.py (o que roda no R36S) e console360.py
+                     (aba Xbox 360: sem mod × com mod/emulador)
   meta/              libretro, IGDB, capas (lote: python -m app.meta.capas X360)
   pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker
   qbit.py            cliente da Web API v2 do qBittorrent

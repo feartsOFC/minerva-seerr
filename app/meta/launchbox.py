@@ -64,6 +64,15 @@ PLATAFORMAS = {
     "Arcade - Neo Geo": ["SNK Neo Geo AES", "SNK Neo Geo MVS", "Arcade"],
     "eXo - DOS": ["MS-DOS"],
     "eXo - ScummVM": ["ScummVM", "MS-DOS"],
+    "Atari - Atari Lynx": ["Atari Lynx"],
+    "Coleco - ColecoVision": ["ColecoVision"],
+    "Mattel - Intellivision": ["Mattel Intellivision"],
+    "GCE - Vectrex": ["GCE Vectrex"],
+    "Sega - SG-1000": ["Sega SG-1000"],
+    "Magnavox - Odyssey 2": ["Magnavox Odyssey 2"],
+    "Nintendo - Virtual Boy": ["Nintendo Virtual Boy"],
+    "Nintendo - Pokemon Mini": ["Nintendo Pokemon Mini"],
+    "SNK - Neo Geo CD": ["SNK Neo Geo CD"],
 }
 REGIOES = ["North America", "United States", "World", None, "Europe", "United Kingdom", "Brazil", "Japan"]
 

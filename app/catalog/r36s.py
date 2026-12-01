@@ -42,6 +42,16 @@ PLATAFORMAS = {
     "Sony - PlayStation Portable": ("parcial", "psp", "descompacte o .iso; só os jogos leves/2D rodam bem"),
     "Sega - Dreamcast": ("parcial", "dreamcast", "descompacte; converta para .chd; poucos jogos rodam cheios"),
     "Sega - Saturn": ("parcial", "saturn", "descompacte (bin/cue); a maioria fica lenta"),
+    # consoles leves acrescentados em 30/11/2026
+    "Atari - Atari Lynx": ("bom", "atarilynx", "precisa da BIOS lynxboot.img"),
+    "Coleco - ColecoVision": ("bom", "coleco", "precisa da BIOS colecovision.rom"),
+    "Mattel - Intellivision": ("bom", "intellivision", "precisa das BIOS exec.bin e grom.bin"),
+    "GCE - Vectrex": ("bom", "vectrex", ""),
+    "Sega - SG-1000": ("bom", "sg-1000", ""),
+    "Magnavox - Odyssey 2": ("bom", "videopac", "precisa da BIOS o2rom.bin"),
+    "Nintendo - Virtual Boy": ("parcial", "virtualboy", "sem o efeito 3D; alguns jogos ficam lentos"),
+    "Nintendo - Pokemon Mini": ("bom", "pokemini", ""),
+    "SNK - Neo Geo CD": ("parcial", "neogeocd", "descompacte (bin/cue) e ponha a BIOS do Neo Geo CD; carregamentos longos"),
 }
 
 

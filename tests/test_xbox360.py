@@ -44,6 +44,15 @@ class TestXbox360(unittest.TestCase):
         self.assertEqual(len(t), 3)
         self.assertNotIn("Halo 2", t)
 
+    def test_aba_360_so_retro_do_xbox(self):
+        # na aba XBOX 360 o Xbox clássico entra filtrado: só os que rodam no 360
+        pid = self.con.execute("SELECT id FROM plataformas WHERE sistema='Microsoft - Xbox'").fetchone()[0]
+        t = [j["titulo"] for j in catalogo.listar_jogos(self.con, plataforma_ids=[pid], xbox_so_retro=pid)]
+        self.assertEqual(len(t), 3)
+        self.assertNotIn("Halo 2", t)
+        self.assertEqual(len(catalogo.listar_jogos(self.con, plataforma_id=pid, xbox_so_retro=pid)), 3)
+        self.assertEqual(len(catalogo.listar_jogos(self.con, plataforma_id=pid)), 7)  # sem o filtro: todos
+
     def test_lista_oficial_no_repo(self):
         lst = xbox360.lista()
         self.assertGreaterEqual(len(lst), 460)

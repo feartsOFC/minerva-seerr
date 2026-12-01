@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from .. import config, pedidos, usuarios
-from ..catalog import catalogo, r36s as r36s_mod
+from ..catalog import catalogo, console360, r36s as r36s_mod
 from ..indexer import store
 from ..meta import capas
 
@@ -88,6 +88,28 @@ def plats_r36s(c):
         if i:
             r.append({**p, **i})
     return sorted(r, key=lambda p: (p["nivel"] != "bom", p["nome"]))
+
+
+def plats_360(c):
+    """Plataformas da aba XBOX 360: 'sem mod' (360 e Xbox clássico retrocompatível) e 'com mod' (emuladores).
+    O Xbox clássico conta só os jogos que rodam no 360."""
+    r = []
+    for p in catalogo.plataformas(c):
+        i = console360.na_aba(p["sistema"])
+        if not i:
+            continue
+        if p["sistema"] == console360.XBOX:
+            (n,) = c.execute("SELECT COUNT(*) FROM jogos WHERE x360=1 AND qtd_versoes>0 AND plataforma_id=?",
+                             (p["id"],)).fetchone()
+            if not n:
+                continue
+            p = {**p, "jogos": n, "curto": "XBOX→360"}
+        r.append({**p, **i})
+    return sorted(r, key=lambda p: (p["modo"] != "nativo", p["nivel"] != "bom", p["nome"]))
+
+
+def _xbox_id(ps):
+    return next((p["id"] for p in ps if p["sistema"] == console360.XBOX), None)
 
 
 def _login():
@@ -192,9 +214,31 @@ def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, 
         c.close()
 
 
+@rota.get("/x360", response_class=HTMLResponse)
+def explorar_360(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
+                 minerva_sessao: str | None = Cookie(None)):
+    """Aba XBOX 360: o que roda no 360 desbloqueado — sem mod (jogos do próprio console) e com mod (emuladores)."""
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return _login()
+        ps = plats_360(c)
+        if plataforma not in {p["id"] for p in ps}:
+            plataforma = None
+        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps],
+                                      xbox_so_retro=_xbox_id(ps))
+        atual = next((p for p in ps if p["id"] == plataforma), None)
+        return tpl.TemplateResponse(request, "explorar.html", {
+            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": [],
+            "offset": 48, "inicio": True, "aba": "x360", "base": "/x360", "a360": True, "atual": atual})
+    finally:
+        c.close()
+
+
 @rota.get("/parcial/catalogo", response_class=HTMLResponse)
 def parcial_catalogo(request: Request, q: str = "", plataforma: str = "", extras: bool = False,
-                     offset: int = Query(0, ge=0), r36s: bool = False, x360: bool = False,
+                     offset: int = Query(0, ge=0), r36s: bool = False, x360: bool = False, a360: bool = False,
                      minerva_sessao: str | None = Cookie(None)):
     # a busca ao vivo e o "carregando mais" mandam plataforma= vazio quando é "Todas" (antes dava 422)
     plataforma = int(plataforma) if plataforma.strip().isdigit() else None
@@ -202,12 +246,18 @@ def parcial_catalogo(request: Request, q: str = "", plataforma: str = "", extras
     try:
         if not _usuario(c, minerva_sessao):
             return HTMLResponse("", 401)
-        ids = [p["id"] for p in plats_r36s(c)] if r36s else None
+        ids, retro = None, None
+        if r36s:
+            ids = [p["id"] for p in plats_r36s(c)]
+        elif a360:
+            ps = plats_360(c)
+            ids, retro = [p["id"] for p in ps], _xbox_id(ps)
         jogos = catalogo.listar_jogos(c, q, None if x360 else plataforma, extras, 48, offset, plataforma_ids=ids,
-                                      so_x360=x360)
+                                      so_x360=x360, xbox_so_retro=retro)
         return tpl.TemplateResponse(request, "_cards.html", {"jogos": jogos, "q": q, "plataforma": plataforma,
                                                              "extras": extras, "offset": offset + 48,
-                                                             "inicio": offset == 0, "r36s": r36s, "x360": x360})
+                                                             "inicio": offset == 0, "r36s": r36s, "x360": x360,
+                                                             "a360": a360})
     finally:
         c.close()
 
@@ -228,7 +278,7 @@ def pagina_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
         meus = pedidos.do_jogo(c, jogo_id, u["id"])
         a = pedidos.ajustes(c)
         return _pagina(request, "jogo.html", c, u, j=j, meus=meus, limite=a["limite_gb"] * pedidos.GB, aba="explorar",
-                       r36s=r36s_mod.info(j["sistema"]))
+                       r36s=r36s_mod.info(j["sistema"]), c360=console360.info(j["sistema"], j.get("x360")))
     finally:
         c.close()
 
