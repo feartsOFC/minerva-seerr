@@ -67,6 +67,16 @@ class TestRetroAchievements(unittest.TestCase):
         self.assertEqual(self.jog("Final Fantasy VII")[0], None)
         self.assertTrue(any("PlayStation" in p for p in res["pulados"]))
 
+    def test_nao_segura_o_banco_entre_chamadas(self):
+        api = FalsaAPI()
+        visto = []
+        def get(k, metodo, **p):
+            if metodo == "API_GetGameExtended":
+                visto.append(self.con.in_transaction)   # nenhuma escrita pendente enquanto espera a rede
+            return api(k, metodo, **p)
+        ra.atualizar(self.con, "k", get=get, pausa=0)
+        self.assertEqual(visto, [False] * 4)
+
     def test_hack_nao_casa(self):
         self.assertEqual(ra.titulos("~Hack~ Final Fantasy VII"), [])
         self.assertEqual(ra.titulos("Legend of Zelda, The: A Link | Zelda no Densetsu"), ["legend of zelda the a link",

@@ -139,6 +139,7 @@ def atualizar(con, chave_api: str, get=_get, pausa: float = PAUSA, agora: float 
                                                             + int(g.get("NumDistinctPlayersHardcore") or 0))
             con.execute("INSERT INTO ra_jogadores VALUES(?,?,?) ON CONFLICT(ra_id) DO UPDATE SET jogadores=excluded.jogadores, "
                         "em=excluded.em", (rid, jog, agora))
+            con.commit()  # na hora: uma transação aberta por ~1 min travava o login e os pedidos (escrita no SQLite)
             res["jogadores"] += 1
         except ErroRA as e:
             res["erros"] += 1

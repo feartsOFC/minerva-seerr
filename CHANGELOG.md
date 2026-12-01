@@ -2,6 +2,12 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.8.1] — 01/12/2026
+
+### Corrigido
+- Durante a busca de jogadores do RetroAchievements, entrar no site e fazer pedidos podia travar por até 30 s (a busca
+  segurava o banco entre os lotes). Agora cada jogo é gravado na hora.
+
 ## [0.8.0] — 01/12/2026
 
 ### Novo
