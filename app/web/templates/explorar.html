@@ -47,7 +47,9 @@
 
 {% if alta %}
 <section class="p">
-  {% if alta[0].fonte == 'fora' %}
+  {% if alta[0].fonte == 'ra' %}
+  <div class="rot"><b>EM ALTA LÁ FORA</b><span>MAIS JOGADOS NO RETROACHIEVEMENTS{% if atual %} · {{ atual.nome|upper }}{% endif %}</span></div>
+  {% elif alta[0].fonte == 'fora' %}
   <div class="rot"><b>EM ALTA LÁ FORA</b><span>MAIS VOTADOS NA COMUNIDADE LAUNCHBOX{% if atual %} · {{ atual.nome|upper }}{% endif %}</span></div>
   {% else %}
   <div class="rot"><b>EM ALTA</b><span>MAIS PEDIDOS · MAIS BEM AVALIADOS</span></div>
@@ -57,7 +59,7 @@
     <a class="card" href="/jogo/{{ j.id }}">
       {% call caixa(j) %}<span class="selo">{{ j.curto }}</span><span class="pos">{{ loop.index }}</span>{% if j.meu == 'pc' %}<span class="meu" title="Já foi entregue no seu PC">NO SEU PC</span>{% elif j.meu %}<span class="meu pedido" title="Você já pediu este jogo">PEDIDO</span>{% endif %}{% endcall %}
       <h3>{{ j.titulo }}</h3>
-      <div class="meta"><span>{{ j.ano or '' }}</span>{% if j.fonte == 'fora' and j.lb_votos %}<em title="Nota da comunidade LaunchBox: {{ '%.1f'|format(j.lb_nota or 0) }}/5">{{ j.lb_votos|votos }} VOTOS</em>{% elif j.nota %}<em>★ {{ '%.1f'|format(j.nota) }}</em>{% endif %}</div>
+      <div class="meta"><span>{{ j.ano or '' }}</span>{% if j.fonte == 'ra' and j.ra_jogadores %}<em title="Jogadores distintos no RetroAchievements">{{ j.ra_jogadores|votos }} JOGADORES</em>{% elif j.fonte == 'fora' and j.lb_votos %}<em title="Nota da comunidade LaunchBox: {{ '%.1f'|format(j.lb_nota or 0) }}/5">{{ j.lb_votos|votos }} VOTOS</em>{% elif j.nota %}<em>★ {{ '%.1f'|format(j.nota) }}</em>{% endif %}</div>
     </a>
     {% endfor %}
   </div>

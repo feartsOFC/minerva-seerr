@@ -17,7 +17,9 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 
 - **Explorar**: busca rápida e tolerante (SQLite FTS5; "gta 4", "ff7", "halo iii" e "pokémon" acham o jogo),
   filtro por console, rolagem infinita, botão **↻ Surpreenda-me** (um jogo ao acaso do que está na tela) e a faixa
-  **Em alta lá fora**: os mais votados na comunidade do LaunchBox, por aba e por console.
+  **Em alta lá fora**: os mais votados na comunidade do LaunchBox, por aba e por console; na aba R36S e nos consoles
+  retrô, os **mais jogados no RetroAchievements** (com a Web API Key do RA em Ajustes). A página do jogo mostra
+  quantas conquistas ele tem no RA.
 - **Selo "já é seu"**: os cards mostram **NO SEU PC** (já entregue para você) ou **PEDIDO** (em andamento).
 - **Caixas 3D**: cada jogo aparece como a caixa de verdade, na proporção do console (DVD, CD, cartucho de
   papelão…), com lombada. Passando o mouse (ou tocando, no celular), a caixa vira e o disco sai girando, ou o
@@ -57,7 +59,7 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 | Metadados | libretro-thumbnails (GitHub), LaunchBox Games DB (capas, lombada, disco, cartucho), IGDB (Twitch, opcional) |
 | Entrega | worker em Python no host: Wake-on-LAN, SSH + `tar`, aviso no Discord (opcional) |
 | Conversão | `chdman` (MAME) e `iso2god-rs` no host, chamados pelo worker |
-| Testes | 128 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
+| Testes | 134 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
 
 ## Coleções
 

@@ -2,6 +2,16 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.8.0] — 01/12/2026
+
+### Novo
+- **RetroAchievements**: campo para a Web API Key em Ajustes (validada na hora; nunca volta para a tela). O Minerva
+  casa os jogos retrô com o RA e busca quantas pessoas jogam cada um (em segundo plano, 1 consulta por segundo; a
+  primeira vez leva horas, depois só o que tem mais de 30 dias).
+- A aba R36S e os consoles retrô mostram **Em alta lá fora · mais jogados no RetroAchievements**; o **cartão do R36S**
+  escolhe primeiro os mais jogados no RA.
+- A página do jogo mostra quantas conquistas ele tem no RA, com link para o site.
+
 ## [0.7.0] — 01/12/2026
 
 ### Novo

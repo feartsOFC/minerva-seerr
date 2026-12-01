@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from .. import config, conversao, pedidos, previsao, usuarios
 from ..catalog import cartao as cartao_mod, catalogo, console360, r36s as r36s_mod
 from ..indexer import store
+from ..meta import retroachievements as ra
 from ..meta import capas
 
 AQUI = os.path.dirname(__file__)
@@ -179,7 +180,7 @@ def sair(minerva_sessao: str | None = Cookie(None)):
 
 # ---------------------------------------------------------------------------------------------- explorar
 
-def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None):
+def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None, ra_primeiro=False):
     """Ranking "Em alta lá fora": mais votados pela comunidade do LaunchBox (nota desempata), dentro da aba/plataforma.
     Um título por nome (o mesmo jogo em vários consoles aparece uma vez, no mais votado). Sem os dados do
     LaunchBox ainda (cache velho), cai no antigo: mais pedidos na casa + nota do IGDB."""
@@ -192,14 +193,22 @@ def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None):
     if retro:
         filtro += "AND (j.plataforma_id != ? OR j.x360=1) "
         params.append(retro)
+    fonte, ids = "ra", []
+    if ra_primeiro:  # retrô: mais jogados no RetroAchievements (um lugar por jogo do RA)
+        ids = [r[0] for r in c.execute(
+            "SELECT id FROM (SELECT j.id, j.ra_jogadores, ROW_NUMBER() OVER (PARTITION BY j.ra_id "
+            "ORDER BY j.qtd_versoes DESC, length(j.titulo)) AS n FROM jogos j WHERE j.ra_jogadores > 0 AND j.so_extras=0 "
+            f"AND j.qtd_versoes>0 AND j.capa_fonte IS NOT NULL {filtro}) WHERE n=1 ORDER BY ra_jogadores DESC LIMIT ?",
+            (*params, limite))]
     # um lugar por jogo do LaunchBox: a versão japonesa ("Super Mario Bros. 4") casa com o mesmo id do "Super Mario
     # World" — fica a que tem mais versões no Minerva (em geral a ocidental)
-    ids = [r[0] for r in c.execute(
-        "SELECT id FROM (SELECT j.id, j.lb_votos, j.lb_nota, ROW_NUMBER() OVER (PARTITION BY COALESCE(j.lb_id, lower(j.titulo)) "
-        "ORDER BY j.qtd_versoes DESC, length(j.titulo)) AS n FROM jogos j WHERE j.lb_votos IS NOT NULL AND j.so_extras=0 "
-        f"AND j.qtd_versoes>0 AND j.capa_fonte IS NOT NULL {filtro}) WHERE n=1 ORDER BY lb_votos DESC, lb_nota DESC LIMIT ?",
-        (*params, limite))]
-    fonte = "fora"
+    if not ids:
+        fonte = "fora"
+        ids = [r[0] for r in c.execute(
+            "SELECT id FROM (SELECT j.id, j.lb_votos, j.lb_nota, ROW_NUMBER() OVER (PARTITION BY COALESCE(j.lb_id, "
+            "lower(j.titulo)) ORDER BY j.qtd_versoes DESC, length(j.titulo)) AS n FROM jogos j WHERE j.lb_votos IS NOT NULL "
+            f"AND j.so_extras=0 AND j.qtd_versoes>0 AND j.capa_fonte IS NOT NULL {filtro}) WHERE n=1 "
+            "ORDER BY lb_votos DESC, lb_nota DESC LIMIT ?", (*params, limite))]
     if not ids and not plataforma_id and plataforma_ids is None:
         fonte = "casa"
         ids = [r[0] for r in c.execute(
@@ -214,7 +223,7 @@ def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None):
         return []
     marcas = ",".join("?" * len(ids))
     por_id = {r["id"]: dict(r, fonte=fonte) for r in c.execute(
-        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, j.lb_votos, j.lb_nota, p.curto, m.ano, m.nota, "
+        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, j.lb_votos, j.lb_nota, j.ra_jogadores, p.curto, m.ano, m.nota, "
         f"{catalogo.EXTRAS_SQL} FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
         f"{catalogo.EXTRAS_JOIN}WHERE j.id IN ({marcas})", ids)}
     return [por_id[i] for i in ids if i in por_id]
@@ -233,7 +242,7 @@ def explorar(request: Request, q: str = "", plataforma: int | None = None, extra
         jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, so_x360=x360)
         (n360,) = c.execute("SELECT COUNT(*) FROM jogos WHERE x360=1 AND qtd_versoes>0").fetchone()
         return _pagina(request, "explorar.html", c, u, q=q, plataforma=plataforma, extras=extras, jogos=jogos,
-                       alta=em_alta(c, plataforma_id=plataforma) if not q and not x360 else [], offset=48, inicio=True,
+                       alta=em_alta(c, plataforma_id=plataforma, ra_primeiro=bool(plataforma)) if not q and not x360 else [], offset=48, inicio=True,
                        aba="explorar", base="/", r36s=False, x360=x360, n360=n360)
     finally:
         c.close()
@@ -252,7 +261,7 @@ def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, 
         if plataforma not in {p["id"] for p in ps}:
             plataforma = None
         jogos = marcar_meus(c, u, catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps]))
-        alta = marcar_meus(c, u, em_alta(c, plataforma_id=plataforma, plataforma_ids=[p["id"] for p in ps])) if not q else []
+        alta = marcar_meus(c, u, em_alta(c, plataforma_id=plataforma, plataforma_ids=[p["id"] for p in ps], ra_primeiro=True)) if not q else []
         atual = next((p for p in ps if p["id"] == plataforma), None)
         return tpl.TemplateResponse(request, "explorar.html", {
             "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": alta,
@@ -545,6 +554,8 @@ def ajustes(request: Request, minerva_sessao: str | None = Cookie(None)):
             ctx.update(ped=pedidos.ajustes(c), stats=store.stats(c),
                        igdb_id=bool(a.get("igdb_client_id")), igdb_ligado=bool(a.get("igdb")),
                        libretro_ligado=bool(a.get("libretro")), launchbox_ligado=bool(a.get("launchbox")), usuarios=usuarios.listar(c),
+                       ra_salva=bool(store.ajuste(c, "ra_chave", "")), ra=ra.estado,
+                       com_ra=c.execute("SELECT COUNT(*) FROM jogos WHERE ra_jogadores IS NOT NULL").fetchone()[0],
                        com_meta=c.execute("SELECT COUNT(*) FROM metadados").fetchone()[0],
                        com_capa=c.execute("SELECT COUNT(*) FROM jogos WHERE capa_fonte IS NOT NULL").fetchone()[0],
                        total_jogos=c.execute("SELECT COUNT(*) FROM jogos WHERE qtd_versoes>0").fetchone()[0])
@@ -614,6 +625,29 @@ async def salvar_pedidos(request: Request, minerva_sessao: str | None = Cookie(N
         return _res(True, "ajustes salvos")
     finally:
         c.close()
+
+
+@rota.post("/ajustes/retroachievements", response_class=HTMLResponse)
+def salvar_ra(ra_chave: str = Form(""), apagar: str = Form(""), minerva_sessao: str | None = Cookie(None)):
+    c = _con()
+    try:
+        if not _admin(c, minerva_sessao):
+            return _res(False, "só o admin")
+        if apagar == "1":
+            store.definir_ajuste(c, "ra_chave", "")
+            return _res(True, "chave apagada (o ranking guardado continua)")
+        chave_api = ra_chave.strip() or (store.ajuste(c, "ra_chave", "") or "")
+        if not chave_api:
+            return _res(False, "cole a Web API Key")
+        try:
+            n = ra.validar(chave_api)
+        except ra.ErroRA as e:
+            return _res(False, str(e))
+        store.definir_ajuste(c, "ra_chave", chave_api)
+    finally:
+        c.close()
+    ra.iniciar(_con)
+    return _res(True, f"chave válida ({n} consoles) · buscando jogadores em segundo plano")
 
 
 @rota.post("/ajustes/capas", response_class=HTMLResponse)

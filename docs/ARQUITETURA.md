@@ -32,6 +32,8 @@ app/
   pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker, pedido de cartão
   previsao.py        previsão de chegada no PC (fila de download + faixas bloqueadas do worker)
   conversao.py       formatos de entrega (original / .chd / GOD) por plataforma
+  meta/retroachievements.py  jogadores por jogo no RetroAchievements (Web API Key do usuário; 1 chamada/s,
+                     cache de 30 dias em ra_jogadores; jogos.ra_id/ra_conquistas/ra_jogadores)
   qbit.py            cliente da Web API v2 do qBittorrent
   usuarios.py        usuários, senhas (PBKDF2), sessões; CLI
   web/               páginas (Jinja + HTMX + Alpine locais) e CSS
@@ -205,7 +207,8 @@ Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → ba
 
 ## 6a. Monte seu cartão (R36S)
 
-`cartao.escolher` pega até 400 candidatos por console (votos do LaunchBox, depois nota do IGDB) e reveza os
+`cartao.escolher` pega até 400 candidatos por console (jogadores no RetroAchievements, depois votos do LaunchBox,
+depois nota do IGDB) e reveza os
 consoles até encher 95% do espaço escolhido, pulando o que não cabe. `pedidos.criar_cartao` faz um pedido só
 (`jogo_id=0`, `formato='cartao'`) com a versão principal de cada jogo em `Cartao R36S <data>/roms/<pasta do
 ArkOS>`; CDs com `converter='chd'`. Conta como 1 pedido do dia; o teto é `cartao_max_gb` (padrão 64), não o

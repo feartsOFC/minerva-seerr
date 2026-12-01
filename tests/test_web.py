@@ -98,6 +98,26 @@ class TestWeb(unittest.TestCase):
         self.assertIn("✗", cl.post("/r36s/cartao/pedir", data={}).text)               # nenhum jogo marcado
         self.assertEqual(self.cliente().get("/parcial/cartao").status_code, 401)
 
+    def test_retroachievements_em_ajustes(self):
+        from unittest import mock
+        from app.meta import retroachievements as ra
+        cl = self.cliente("bruno", "senha-boa-1")
+        self.assertIn("RETROACHIEVEMENTS", cl.get("/ajustes").text)
+        with mock.patch.object(ra, "validar", side_effect=ra.ErroRA("o RetroAchievements recusou a chave")):
+            r = cl.post("/ajustes/retroachievements", data={"ra_chave": "CHAVE-RUIM"})
+        self.assertIn("recusou", r.text)
+        self.assertNotIn("CHAVE-RUIM", r.text)
+        with mock.patch.object(ra, "validar", return_value=80), mock.patch.object(ra, "iniciar") as ini:
+            r = cl.post("/ajustes/retroachievements", data={"ra_chave": "CHAVE-BOA"})
+        self.assertIn("80 consoles", r.text)
+        ini.assert_called_once()
+        pagina = cl.get("/ajustes").text
+        self.assertIn("· salva", pagina)
+        self.assertNotIn("CHAVE-BOA", pagina)                                    # a chave nunca volta para a tela
+        self.assertIn("apagada", cl.post("/ajustes/retroachievements", data={"apagar": "1"}).text)
+        self.assertEqual(self.cliente("lucas", "senha-boa-2").post("/ajustes/retroachievements",
+                                                                   data={"ra_chave": "x"}).text.count("só o admin"), 1)
+
     def test_senha_errada(self):
         r = self.cliente().post("/login", data={"nome": "bruno", "senha": "x"})
         self.assertEqual(r.status_code, 401)

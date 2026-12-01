@@ -12,9 +12,9 @@ from fastapi.responses import FileResponse, Response
 from . import config, pedidos, usuarios
 from .catalog import catalogo
 from .indexer import store, update
-from .meta import capas
+from .meta import capas, retroachievements
 
-app = FastAPI(title="minerva-seerr", version="0.7.0")
+app = FastAPI(title="minerva-seerr", version="0.8.0")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")
@@ -105,6 +105,7 @@ def _rodar_atualizacao(forcar: bool):
         capas.casar_libretro(c, escolher_depois=False)
         capas.casar_launchbox(c)  # escolhe a capa de todos no fim
         _estado["erro"] = None
+        retroachievements.iniciar(_con)  # jogadores do RA (só o que mudou; segundo plano)
     except Exception as e:  # noqa: BLE001
         _estado["erro"] = str(e)
     finally:
@@ -234,6 +235,19 @@ def casar_launchbox():
 @app.get("/api/capas/launchbox", dependencies=[Depends(admin_atual)])
 def estado_launchbox():
     return _lb
+
+
+@app.post("/api/retroachievements", status_code=202, dependencies=[Depends(admin_atual)])
+def rodar_retroachievements():
+    """Casa com o RetroAchievements em segundo plano (a 1ª vez leva horas: 1 chamada por jogo). GET mostra o estado."""
+    if not retroachievements.iniciar(_con) and not retroachievements.estado["rodando"]:
+        raise HTTPException(400, "sem chave do RetroAchievements (Ajustes)")
+    return {"rodando": True}
+
+
+@app.get("/api/retroachievements", dependencies=[Depends(admin_atual)])
+def estado_retroachievements():
+    return retroachievements.estado
 
 
 @app.post("/api/capas/igdb/validar", dependencies=[Depends(admin_atual)])

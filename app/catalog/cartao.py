@@ -1,6 +1,7 @@
 """Monte seu cartão (R36S): escolhe os jogos mais populares de cada console até encher o espaço do cartão.
 
-Popularidade = votos da comunidade do LaunchBox (jogos.lb_votos); sem votos, nota do IGDB; depois o título. Os consoles
+Popularidade = jogadores no RetroAchievements (jogos.ra_jogadores); depois votos da comunidade do LaunchBox
+(jogos.lb_votos); sem nenhum dos dois, nota do IGDB; depois o título. Os consoles
 se revezam (1º de cada, depois o 2º de cada...), para um console grande não ocupar o cartão todo. Jogo que não cabe
 no espaço que sobra é pulado (um menor ainda pode caber).
 Ficam de fora: arcade (romsets com pai/BIOS em pastas específicas), DOS/ScummVM (pacotes do eXo) e PSP (ISO).
@@ -21,12 +22,14 @@ def orcamento(gb: int) -> int:
 def candidatos(con, plataforma_id: int, limite: int = POR_CONSOLE) -> list:
     # um jogo do LaunchBox entra uma vez (a versão japonesa casa com o mesmo id): fica a com mais versões
     return [dict(r) for r in con.execute(
-        "SELECT id, titulo, tamanho, lb_votos, curto, sistema FROM (SELECT j.id, j.titulo, j.tamanho_princ AS tamanho, "
-        "j.lb_votos, m.nota, p.curto, p.sistema, ROW_NUMBER() OVER (PARTITION BY COALESCE(j.lb_id, 'j' || j.id) "
+        "SELECT id, titulo, tamanho, lb_votos, ra_jogadores, curto, sistema FROM (SELECT j.id, j.titulo, "
+        "j.tamanho_princ AS tamanho, j.lb_votos, j.ra_jogadores, m.nota, p.curto, p.sistema, ROW_NUMBER() OVER "
+        "(PARTITION BY COALESCE('r' || j.ra_id, j.lb_id, 'j' || j.id) "
         "ORDER BY j.qtd_versoes DESC, length(j.titulo)) AS n FROM jogos j "
         "JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id "
         "WHERE j.plataforma_id=? AND j.qtd_versoes>0 AND j.so_extras=0 AND j.tamanho_princ>0) WHERE n=1 "
-        "ORDER BY lb_votos IS NULL, lb_votos DESC, nota IS NULL, nota DESC, titulo LIMIT ?",
+        "ORDER BY ra_jogadores IS NULL, ra_jogadores DESC, lb_votos IS NULL, lb_votos DESC, nota IS NULL, nota DESC, "
+        "titulo LIMIT ?",
         (plataforma_id, limite))]
 
 

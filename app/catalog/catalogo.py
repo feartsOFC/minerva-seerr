@@ -158,12 +158,14 @@ def preparar(con: sqlite3.Connection):
             con.execute(f"ALTER TABLE arquivos ADD COLUMN {c} {t}")
     cols_j = {r[1] for r in con.execute("PRAGMA table_info(jogos)")}
     for c, t in (("x360", "INTEGER"), ("x360_obs", "TEXT"),  # Xbox clássico que roda no 360 (xbox360.py)
-                 ("lb_nota", "REAL"), ("lb_votos", "INTEGER"), ("lb_id", "TEXT")):  # LaunchBox (ranking "Em alta")
+                 ("lb_nota", "REAL"), ("lb_votos", "INTEGER"), ("lb_id", "TEXT"),  # LaunchBox (ranking "Em alta")
+                 ("ra_id", "INTEGER"), ("ra_conquistas", "INTEGER"), ("ra_jogadores", "INTEGER")):  # RetroAchievements
         if c not in cols_j:
             con.execute(f"ALTER TABLE jogos ADD COLUMN {c} {t}")
     if "plataforma_id" not in {r[1] for r in con.execute("PRAGMA table_info(colecoes)")}:
         con.execute("ALTER TABLE colecoes ADD COLUMN plataforma_id INTEGER")
     con.execute("CREATE INDEX IF NOT EXISTS ix_arq_jogo ON arquivos(jogo_id)")
+    con.execute("CREATE TABLE IF NOT EXISTS ra_jogadores (ra_id INTEGER PRIMARY KEY, jogadores INTEGER, em REAL)")
 
 
 def sistema_de(colecao: str) -> str:

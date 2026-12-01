@@ -48,6 +48,15 @@
     <div class="fim-bloco"><button class="botao sec">Salvar e validar</button><span class="resultado"></span></div>
   </form>
 
+  <form class="p" hx-post="/ajustes/retroachievements" hx-target="find .resultado">
+    <div class="rot"><b>RETROACHIEVEMENTS</b><span>JOGADORES POR JOGO · RANKING DO R36S E DO CARTÃO</span></div>
+    <label class="campo"><span>WEB API KEY {% if ra_salva %}<small>· salva</small>{% endif %}</span><input type="password" name="ra_chave" placeholder="{{ '•••••• (vazio = mantém)' if ra_salva else 'retroachievements.org → Settings → Keys' }}" autocomplete="new-password" spellcheck="false"></label>
+    <div class="linha-dados"><span>JOGOS COM JOGADORES</span><b>{{ com_ra }}</b></div>
+    {% if ra.rodando %}<div class="linha-dados"><span>BUSCANDO JOGADORES</span><b>{{ ra.n }} / {{ ra.total or '…' }}</b></div>
+    {% elif ra.resultado and ra.resultado.erro %}<div class="linha-dados"><span>ÚLTIMA RODADA</span><b class="erro-msg">✗ {{ ra.resultado.erro }}</b></div>{% endif %}
+    <div class="fim-bloco"><button class="botao sec">Salvar, validar e buscar</button>{% if ra_salva %}<button class="botao sec" name="apagar" value="1" onclick="return confirm('Apagar a chave do RetroAchievements?')">Apagar chave</button>{% endif %}<span class="resultado"></span></div>
+  </form>
+
   <div class="p" x-data="{ r: '', est: null, timer: null,
       ver() { fetch('/api/indexador').then(x => x.json()).then(j => { this.est = j; if (!j.rodando && this.timer) { clearInterval(this.timer); this.timer = null; this.r = j.erro ? '✗ ' + j.erro : '✓ índice atualizado' } }) },
       rodar(f) { this.r = '…'; fetch('/api/indexador/atualizar' + (f ? '?forcar=true' : ''), { method: 'POST' }).then(x => { if (!x.ok) return x.json().then(j => this.r = '✗ ' + j.detail); this.r = 'atualizando…'; this.timer = setInterval(() => this.ver(), 2000) }) } }" x-init="ver()">

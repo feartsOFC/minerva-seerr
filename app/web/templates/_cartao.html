@@ -6,7 +6,7 @@
   <div class="versoes lista-cartao">
     {% for j in jogos %}
     <label class="versao"><input type="checkbox" name="jogo" value="{{ j.id }}" data-tam="{{ j.tamanho }}" checked>
-      <span class="nome">{{ j.titulo }}{% if j.lb_votos %}<small>{{ j.lb_votos|votos }} votos</small>{% endif %}</span><span class="tam">{{ j.tamanho|tamanho }}</span></label>
+      <span class="nome">{{ j.titulo }}{% if j.ra_jogadores %}<small>{{ j.ra_jogadores|votos }} jogadores</small>{% elif j.lb_votos %}<small>{{ j.lb_votos|votos }} votos</small>{% endif %}</span><span class="tam">{{ j.tamanho|tamanho }}</span></label>
     {% endfor %}
   </div>
   {% else %}<p class="vazio" style="padding:4px 0">Nada coube (ou o console não tem jogos indexados).</p>{% endif %}
