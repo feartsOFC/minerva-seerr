@@ -16,8 +16,8 @@
       {%- else %}<i class="lombada falsa" style="background-image:url({{ capa }})"></i>{% endif %}
     </div>
     {%- if gira %}
-    <div class="disco{% if not j.tem_disco %} falso{% endif %}"><div class="giro"><i class="arte" style="background-image:url({{ capa }})"></i>
-      {%- if j.tem_disco %}<img data-src="/capas/{{ j.id }}/disco" alt="">{% endif %}</div></div>
+    <div class="disco{% if not j.tem_disco %} falso{% endif %}"><div class="giro"><div class="eixo"><i class="arte" style="background-image:url({{ capa }})"></i>
+      {%- if j.tem_disco %}<img data-src="/capas/{{ j.id }}/disco" alt="">{% endif %}</div></div></div>
     {%- elif sobe %}
     <div class="cartucho"><img data-src="/capas/{{ j.id }}/{{ 'disco' if j.tem_disco else 'cartucho' }}" alt=""></div>
     {%- endif %}

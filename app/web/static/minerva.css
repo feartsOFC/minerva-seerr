@@ -90,10 +90,10 @@ a { color: inherit; text-decoration: none; }
    primeiro e a mídia depois; fechando, a mídia volta primeiro e a caixa depois. O giro do disco é do minerva.js
    (acelera e freia, e para onde estava). Medidas em unidades do quadro (cqw/cqh), iguais no card e na capa grande.
    --ar = largura/altura da capa (o JS corrige quando a imagem carrega); --prof = espessura / largura. */
-.caixa3d { container-type: size; background: none; border: 0; overflow: visible; perspective: 760px;
-  --k: 0; --lev: 0; --rest: 24deg; --mola: cubic-bezier(.22, 1.18, .36, 1); }
+.caixa3d { container-type: size; background: none; border: 0; overflow: visible;
+  --k: 0; --lev: 0; --rest: 24deg; --fim: calc(46cqw + clamp(0cqw, (var(--ar) - 1) * 7cqw, 4cqw)); --m: 51cqw; --mola: cubic-bezier(.22, 1.18, .36, 1); }
 .f-flyer { --rest: 10deg; }
-@media (hover: hover) {
+@media (any-hover: hover) {
   .card:hover .caixa3d:has(.disco, .cartucho), .caixa3d.grande:hover:has(.disco, .cartucho) { --k: 1; }
   .card:hover .caixa3d:not(:has(.disco, .cartucho)) { --lev: 1; }
 }
@@ -103,11 +103,14 @@ a { color: inherit; text-decoration: none; }
   background: radial-gradient(closest-side, rgba(0,0,0,.7), transparent);
   transform: translateX(-50%) scaleX(calc(1 + .3 * var(--k) - .12 * var(--lev))); opacity: calc(.85 - .3 * var(--lev));
   transition: transform .7s var(--curva), opacity .7s var(--curva); }
-.caixa3d .cena { position: absolute; inset: 0; transform-style: preserve-3d;
+/* a perspectiva fica na .cena, que é plana: só a caixa tem 3D próprio (frente + lombada). A mídia não entra na
+   ordenação de profundidade com a caixa (o Chrome erra a ordem com lombadas grossas, e o Safari ordena diferente):
+   fica sempre atrás dela (z-index -1) e termina ao lado, sem sobrepor */
+.caixa3d .cena { position: absolute; inset: 0; perspective: 760px;
   --w: min(82cqw, 90cqh * var(--ar)); --h: calc(var(--w) / var(--ar)); --d: calc(var(--w) * var(--prof)); }
 .caixa3d .caixa { position: absolute; left: 50%; bottom: 4%; width: var(--w); height: var(--h); transform-style: preserve-3d;
-  transform: translateX(calc(-50% - 27cqw * var(--k))) translateY(calc(-3.5cqh * var(--lev) - 1.5cqh * var(--k)))
-             translateZ(calc(var(--w) * -.18 * var(--k))) rotateY(calc(var(--rest) + (64deg - var(--rest)) * var(--k) + (8deg - var(--rest)) * var(--lev)));
+  transform: translateX(calc(-50% - 31cqw * var(--k))) translateY(calc(-3.5cqh * var(--lev) - 1.5cqh * var(--k)))
+             translateZ(calc(var(--w) * -.18 * var(--k))) rotateY(calc(var(--rest) + (70deg - var(--rest)) * var(--k) + (8deg - var(--rest)) * var(--lev)));
   transition: transform .75s var(--curva) calc(.12s - .12s * var(--k)); }
 .caixa3d img.frente { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: none;
   transform: translateZ(var(--d)); backface-visibility: hidden; box-shadow: 0 14px 22px -10px rgba(0,0,0,.85); outline: 1px solid rgba(255,255,255,.06); outline-offset: -1px; }
@@ -123,16 +126,16 @@ a { color: inherit; text-decoration: none; }
 .caixa3d .selo, .caixa3d .incerta, .caixa3d .pos { z-index: 2; }
 
 /* disco: parte do meio da caixa (escondido atrás da capa) e desliza para a direita; o brilho fica parado enquanto a arte gira */
-.caixa3d .disco { position: absolute; top: calc(96cqh - var(--h) / 2); left: 50%; width: min(var(--w), var(--h)) ; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
-  filter: drop-shadow(0 10px 12px rgba(0,0,0,.55));
-  transform: translate(calc(-50% + 24% * var(--k)), -50%) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.86 + .06 * var(--k)));
+.caixa3d .disco { position: absolute; top: calc(96cqh - var(--h) / 2); left: 50%; width: min(var(--m), var(--h)); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: -1;
+  box-shadow: 0 12px 18px -6px rgba(0,0,0,.6);
+  transform: translateX(calc((var(--fim) - 50cqw + 50%) * var(--k) - 50%)) translateY(-50%) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.9 + .1 * var(--k)));
   opacity: var(--k);
   transition: transform .8s var(--mola) calc(.1s * var(--k)), opacity .06s linear calc(.5s - .5s * var(--k)); }
-.caixa3d .giro { position: absolute; inset: 0; border-radius: 50%; }
+.caixa3d .giro, .caixa3d .eixo { position: absolute; inset: 0; border-radius: 50%; will-change: transform; }
 .caixa3d .disco .arte { position: absolute; inset: 0; border-radius: 50%; background: center / cover no-repeat;
   -webkit-mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); mask: radial-gradient(circle, transparent 0 12%, #000 12.5%); }
-.caixa3d .disco::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; opacity: .55;
-  background: conic-gradient(from 215deg, transparent 0 4%, rgba(255,255,255,.22) 9%, transparent 15% 50%, rgba(255,255,255,.14) 56%, transparent 62%);
+.caixa3d .disco::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 215deg, transparent 0 4%, rgba(255,255,255,.1) 9%, transparent 15% 50%, rgba(255,255,255,.07) 56%, transparent 62%);
   -webkit-mask: radial-gradient(circle, transparent 0 13%, #000 13.5% 96%, transparent 97%); mask: radial-gradient(circle, transparent 0 13%, #000 13.5% 96%, transparent 97%); }
 .caixa3d .disco.falso .giro::before, .caixa3d .disco.falso .giro::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 1; }
 .caixa3d .disco.falso .giro::before { inset: 0; border: 1px solid rgba(255,255,255,.16); }
@@ -142,15 +145,17 @@ a { color: inherit; text-decoration: none; }
 .caixa3d .disco img.ok { opacity: 1; }
 .caixa3d .giro:has(img.ok) .arte { opacity: 0; }
 
-/* cartucho (e UMD/disquete): sai de dentro da caixa subindo para a direita e assenta */
-.caixa3d .cartucho { position: absolute; left: 50%; bottom: 6%; width: 70cqw; height: 70cqh; pointer-events: none;
-  transform: translate(calc(-50% + 20% * var(--k)), calc(8% - 12% * var(--k))) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.88 + .12 * var(--k)));
+/* cartucho (e UMD/disquete): sai de dentro da caixa para a direita, subindo, e termina à frente dela (borda esquerda
+   alinhada a ~38% do quadro, longe da caixa virada, qualquer que seja o formato da fita) */
+.caixa3d .cartucho { position: absolute; left: 50%; bottom: 8%; width: var(--m); height: 62cqh; pointer-events: none; z-index: -1;
+  transform: translateX(calc((var(--fim) - 50cqw + 50%) * var(--k) - 50%)) translateY(calc(6% - 10% * var(--k))) translateZ(calc(var(--w) * -.5 * (1 - var(--k)))) scale(calc(.9 + .1 * var(--k)));
   opacity: var(--k);
   transition: transform .8s var(--mola) calc(.1s * var(--k)), opacity .06s linear calc(.5s - .5s * var(--k)); }
+.caixa3d .cartucho img { object-position: 0% 60%; }
 .caixa3d .cartucho img.ok { opacity: 1; filter: drop-shadow(0 10px 12px rgba(0,0,0,.7)); }
 .caixa3d.grande { aspect-ratio: 3 / 4; cursor: pointer; }
 .dica-midia { color: var(--apagado); }
-@media (hover: hover) { .dica-midia { display: none; } }
+@media (any-hover: hover) { .dica-midia { display: none; } }
 
 /* página do jogo */
 .jogo { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: var(--gap); align-items: start; }

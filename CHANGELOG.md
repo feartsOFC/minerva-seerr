@@ -2,6 +2,16 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.5.1] — 30/11/2026
+
+### Corrigido
+- Fitas (N64, DS, GB/GBA, Mega Drive…) não ficam mais cortadas pela caixa: a mídia sai de trás dela e termina inteira ao lado, em qualquer formato de caixa e em qualquer navegador (a mídia não disputa mais profundidade 3D com a caixa).
+- Giro do disco sem travadas: aceleração e frenagem feitas pela GPU (duas camadas), sem JavaScript a cada quadro e sem filtros sobre o disco girando.
+- iPad com mouse ou trackpad: o hover abre as caixas como no computador.
+
+### Mudou
+- A caixa vira um pouco mais (~70°) ao abrir, e o disco ficou um pouco menor, para caber ao lado dela.
+
 ## [0.5.0] — 30/11/2026
 
 ### Mudou

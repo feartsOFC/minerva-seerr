@@ -1,7 +1,7 @@
 // minerva // interface: caixa 3D (proporção, mídia sob demanda, giro do disco), entrada dos cards e transição entre páginas.
 (() => {
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
-  const comMouse = matchMedia("(hover: hover)");
+  const comMouse = matchMedia("(any-hover: hover)");   // iPad com mouse/trackpad também
 
   // ---- capa: proporção real quando carrega, e só aparece (fade) depois de pronta
   const pronta = i => {
@@ -23,28 +23,38 @@
       i.onload = () => i.classList.add("ok"); i.onerror = () => i.remove(); i.src = i.dataset.src; });
   };
 
-  // ---- giro do disco: acelera ao abrir, freia ao fechar e para no ângulo em que estava (sem voltar ao zero)
+  // ---- giro do disco: acelera ao abrir, freia ao fechar e para no ângulo em que estava (sem voltar ao zero).
+  // Duas camadas, tudo na GPU e sem JS por quadro: .giro faz a rampa (aceleração constante, uma animação só) e
+  // .eixo, dentro dela, gira em velocidade constante depois da rampa. Ao trocar de sentido, o ângulo e a velocidade
+  // do instante entram na rampa seguinte, então não há salto.
+  const VOLTA = 2600, V = 1 / VOLTA;                      // velocidade de cruzeiro (voltas/ms)
   const giros = new WeakMap();
+  const angulo = el => { const m = getComputedStyle(el).transform; if (!m || m === "none") return 0;
+    const [a, b] = m.slice(m.indexOf("(") + 1).split(",").map(parseFloat); return Math.atan2(b, a) / (2 * Math.PI); };
   const girar = (c, ligar) => {
     const g = c.querySelector(".disco .giro");
     if (!g || calmo.matches) return;
     let s = giros.get(g);
     if (!s) {
       if (!ligar) return;
-      s = { a: g.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }], { duration: 2600, iterations: Infinity }), raf: 0, on: false };
-      s.a.playbackRate = 0; giros.set(g, s);
+      let e = g.querySelector(".eixo");
+      if (!e) { e = document.createElement("div"); e.className = "eixo"; e.append(...[...g.childNodes]); g.append(e); }
+      s = { e, on: false, rampa: null, roda: null, t0: 0, T: 0, v0: 0, v1: 0 }; giros.set(g, s);
     }
     if (s.on === ligar) return;
     s.on = ligar;
-    if (ligar && s.a.playState === "paused") s.a.play();
-    cancelAnimationFrame(s.raf);
-    const t0 = performance.now(), r0 = s.a.playbackRate, alvo = ligar ? 1 : 0, dur = ligar ? 1100 : 1400;
-    const passo = t => {
-      const k = Math.min(1, (t - t0) / dur), e = ligar ? k * k * (3 - 2 * k) : 1 - (1 - k) * (1 - k);
-      s.a.playbackRate = r0 + (alvo - r0) * e;
-      if (k < 1) s.raf = requestAnimationFrame(passo); else if (!ligar) s.a.pause();
-    };
-    s.raf = requestAnimationFrame(passo);
+    const agora = document.timeline.currentTime;
+    // velocidade agora: na rampa, interpola; depois dela, cruzeiro (ligado) ou parado
+    const k = s.T ? Math.min(1, (agora - s.t0) / s.T) : 1, v = s.v0 + (s.v1 - s.v0) * k;
+    const a0 = angulo(g) + angulo(s.e);
+    if (s.rampa) s.rampa.cancel(); if (s.roda) s.roda.cancel();
+    const v1 = ligar ? V : 0, T = Math.max(160, (ligar ? 950 : 1300) * Math.abs(v1 - v) / V), d = (v + v1) * T / 2;
+    // curva com a inclinação certa nas pontas: x(t) = t; y'(0) = v·T/d, y'(1) = v1·T/d
+    const s0 = d ? v * T / d : 0, s1 = d ? v1 * T / d : 0;
+    s.rampa = g.animate([{ transform: `rotate(${a0}turn)` }, { transform: `rotate(${a0 + d}turn)` }],
+      { duration: T, easing: `cubic-bezier(.3333,${(s0 / 3).toFixed(4)},.6667,${(1 - s1 / 3).toFixed(4)})`, fill: "forwards" });
+    s.roda = ligar ? s.e.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }], { duration: VOLTA, iterations: Infinity, delay: T }) : null;
+    Object.assign(s, { t0: agora, T, v0: v, v1 });
   };
   const aberta = c => c.classList.contains("aberta") || (comMouse.matches && (c.closest(".card") || c).matches(":hover"));
   const conferir = c => girar(c, aberta(c));
