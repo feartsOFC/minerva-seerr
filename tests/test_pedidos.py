@@ -306,6 +306,18 @@ class TestPedidos(unittest.TestCase):
         self._pedir(self.lucas, "Halo 3", "USA, Europe")                         # pediu de novo antes do worker passar
         self.assertEqual(pedidos.apagar_pendentes(self.con), [])                 # o worker não apaga o que voltou a ser usado
 
+    def test_apagar_pedido_com_erro(self):
+        a = self._pedir(self.lucas, "Halo 3", "USA, Europe")
+        self.qb.lista[0]["progress"] = 0.5
+        pedidos._marcar(self.con, a["id"], "erro", "erro no qBittorrent (arquivos sumiram?)")
+        pedidos.cancelar(self.con, a["id"], self.qb)                             # erro também pode ser apagado
+        self.assertEqual(pedidos.pedido(self.con, a["id"])["status"], "cancelado")
+        self.assertIsNone(self.qb.torrent(self.qb.hash))                         # e o que baixou sai do servidor
+        b = self._pedir(self.lucas, "Halo 3", "Brazil")
+        pedidos._marcar(self.con, b["id"], "entregando")
+        with self.assertRaises(pedidos.ErroPedido):
+            pedidos.cancelar(self.con, b["id"], self.qb)
+
     def test_copiando_nao_apaga(self):
         a = self._pedir(self.lucas, "Halo 3", "USA, Europe")
         self.qb.lista[0]["progress"] = 1.0

@@ -29,7 +29,7 @@ def tamanho(n) -> str:
     n = float(n or 0)
     for u in ("B", "KB", "MB", "GB", "TB"):
         if n < 1024 or u == "TB":
-            return (f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}").replace(".", ",")
+            return (f"{n:.0f}\u00a0{u}" if u in ("B", "KB") else f"{n:.1f}\u00a0{u}").replace(".", ",")
         n /= 1024
     return str(n)
 
@@ -41,9 +41,9 @@ def quando(ts) -> str:
     if d < 60:
         return "AGORA"
     if d < 3600:
-        return f"HÁ {int(d // 60)} MIN"
+        return f"HÁ\u00a0{int(d // 60)}\u00a0MIN"  # sem espaço quebrável: "H" não fica sozinho na linha
     if d < 86400:
-        return f"HÁ {int(d // 3600)} H"
+        return f"HÁ\u00a0{int(d // 3600)}\u00a0H"
     return time.strftime("%d/%m %H:%M", time.localtime(ts))
 
 

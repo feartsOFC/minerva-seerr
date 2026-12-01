@@ -18,7 +18,7 @@
     {% if p.status == 'aguardando_aprovacao' and u.papel == 'admin' %}<button class="ok" hx-post="/solicitacoes/{{ p.id }}/aprovar?todos={{ 'true' if todos else 'false' }}" hx-target="#lista">Aprovar</button>{% endif %}
     {% if p.status == 'erro' %}<button class="ok" hx-post="/solicitacoes/{{ p.id }}/repetir?todos={{ 'true' if todos else 'false' }}" hx-target="#lista">Repetir</button>{% endif %}
     {% if p.status in ('aguardando_aprovacao','aguardando_vez','sem_espaco') %}<button class="nao" hx-post="/solicitacoes/{{ p.id }}/cancelar?todos={{ 'true' if todos else 'false' }}" hx-target="#lista" hx-confirm="Cancelar o pedido de {{ p.titulo }}{% if p.usuario != u.nome %} ({{ p.usuario }}){% endif %}?">Cancelar</button>{% endif %}
-    {% if p.status in ('na_fila','baixando','pausado','baixado') %}<button class="nao" hx-post="/solicitacoes/{{ p.id }}/apagar?todos={{ 'true' if todos else 'false' }}" hx-target="#lista" hx-confirm="Apagar {{ p.titulo }}{% if p.usuario != u.nome %} (pedido de {{ p.usuario }}){% endif %} do servidor? {{ 'O que já baixou' if p.status != 'baixado' else 'O jogo baixado' }} é apagado e não vai para o PC.">Apagar</button>{% endif %}
+    {% if p.status in ('na_fila','baixando','pausado','baixado','erro') %}<button class="nao" hx-post="/solicitacoes/{{ p.id }}/apagar?todos={{ 'true' if todos else 'false' }}" hx-target="#lista" hx-confirm="Apagar {{ p.titulo }}{% if p.usuario != u.nome %} (pedido de {{ p.usuario }}){% endif %} do servidor? {{ 'O que já baixou' if p.status != 'baixado' else 'O jogo baixado' }} é apagado e não vai para o PC.">Apagar</button>{% endif %}
   </div>
 </article>
 {% else %}

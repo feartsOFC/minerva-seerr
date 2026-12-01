@@ -2,6 +2,12 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.6.2] — 01/12/2026
+
+### Corrigido
+- Pedido com **erro** agora pode ser apagado (antes só tinha "Repetir"): o que o qBittorrent já tinha baixado sai do servidor, como nos outros pedidos apagados.
+- No celular, tamanhos e tempos ("6,3 GB", "HÁ 18 H") não quebram mais deixando a unidade sozinha na linha de baixo.
+
 ## [0.6.1] — 30/11/2026
 
 ### Corrigido

@@ -209,9 +209,10 @@ def cancelar(con, pid: int, qb: Qbit | None = None, por: str | None = None) -> d
     do servidor: torrent inteiro apagado com os arquivos se ninguém mais usa; senão os arquivos deste pedido são
     desligados e o worker do host apaga do disco (tabela apagar_pendente). Copiando para o PC não dá."""
     p = pedido(con, pid)
-    if not p or p["status"] not in ATIVOS or p["status"] == "entregando":
+    if not p or p["status"] not in (*ATIVOS, "erro") or p["status"] == "entregando":
         raise ErroPedido("esse pedido não pode ser cancelado agora (já está sendo copiado para o PC?)")
-    no_qbit = p["status"] in NO_QBIT
+    # pedido com erro também sai: se chegou ao qBit, o que baixou é apagado do servidor como nos outros
+    no_qbit = p["status"] in NO_QBIT or (p["status"] == "erro" and any(f["qbit_nome"] for f in p["arquivos"]))
     quem = f" por {por}" if por else ""
     _marcar(con, pid, "cancelado", (f"apagado do servidor{quem} antes de ir para o PC" if no_qbit
                                     else (f"cancelado{quem}" if por else None)))

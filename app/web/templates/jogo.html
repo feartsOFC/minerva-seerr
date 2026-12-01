@@ -98,7 +98,7 @@ function pedido(limite) {
       this.resumo = [d && d + ' DLC', u && u + (u > 1 ? ' ATUALIZAÇÕES' : ' ATUALIZAÇÃO')].filter(Boolean).join(' + ');
     },
     todas(grupo, ligar) { this.$root.querySelectorAll(`input[data-grupo=${grupo}]`).forEach(e => e.checked = ligar); this.somar(); },
-    fmt(n) { const g = n / 1073741824; return (g >= 1 ? g.toFixed(1) + ' GB' : (n / 1048576).toFixed(0) + ' MB').replace('.', ','); },
+    fmt(n) { const g = n / 1073741824; return (g >= 1 ? g.toFixed(1) + '\u00a0GB' : (n / 1048576).toFixed(0) + '\u00a0MB').replace('.', ','); },
   };
 }
 </script>
