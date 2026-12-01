@@ -13,7 +13,9 @@
     <div class="caixa">
       <img class="frente" src="{{ capa }}" alt="{{ 'Capa de ' ~ j.titulo if grande else '' }}"{% if not grande %} loading="lazy"{% endif %} decoding="async">
       {%- if j.tem_lombada %}<i class="lombada" style="background-image:url(/capas/{{ j.id }}/lombada)"></i>
-      {%- else %}<i class="lombada falsa" style="background-image:url({{ capa }})"></i>{% endif %}
+      {%- elif j.capa_fonte %}<i class="lombada falsa" style="background-image:url({{ capa }})"></i>
+      {#- sem capa: a frente é o "SEM CAPA" com o título deitado; a lombada leva o título em pé, como numa caixa de verdade #}
+      {%- else %}<i class="lombada falsa titulo"><span>{{ j.titulo }}</span></i>{% endif %}
     </div>
     {%- if gira %}
     <div class="disco{% if not j.tem_disco %} falso{% endif %}"><div class="giro"><div class="eixo"><i class="arte" style="background-image:url({{ capa }})"></i>

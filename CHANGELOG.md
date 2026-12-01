@@ -2,6 +2,11 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.6.1] — 30/11/2026
+
+### Corrigido
+- Caixas de jogos sem capa: a lombada mostrava pedaços do título deitado (era recortada da frente "SEM CAPA"). Agora tem o título em pé, de cima para baixo, como numa caixa de verdade. Jogos com capa não mudam.
+
 ## [0.6.0] — 30/11/2026
 
 ### Novo

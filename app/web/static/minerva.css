@@ -123,6 +123,11 @@ a { color: inherit; text-decoration: none; }
 .caixa3d .lombada { position: absolute; left: 0; top: 0; width: var(--d); height: 100%; transform-origin: left center; transform: rotateY(-90deg);
   background: var(--celula-2) center / 100% 100% no-repeat; }
 .caixa3d .lombada.falsa { background-size: auto 100%; background-position: left center; filter: brightness(.5) saturate(.8); }
+/* lombada de jogo sem capa: título em pé (de cima para baixo), no estilo do "SEM CAPA" da frente */
+.caixa3d .lombada.titulo { display: flex; align-items: center; justify-content: center; overflow: hidden; filter: none;
+  background: #101010; box-shadow: inset 0 0 0 1px var(--linha); }
+.caixa3d .lombada.titulo span { writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 90%;
+  font: 800 calc(var(--d) * .5)/1 var(--grot, "Archivo", sans-serif); font-stretch: 75%; text-transform: uppercase; letter-spacing: .02em; color: #b9b6b0; }
 .caixa3d .selo, .caixa3d .incerta, .caixa3d .pos { z-index: 2; }
 
 /* disco: parte do meio da caixa (escondido atrás da capa) e desliza para a direita; o brilho fica parado enquanto a arte gira */
