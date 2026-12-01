@@ -1,0 +1,27 @@
+<div x-data="{ total: 0, n: 0, fmt(n) { const g = n / 1073741824; return (g >= 1 ? g.toFixed(1) + '\u00a0GB' : (n / 1048576).toFixed(0) + '\u00a0MB').replace('.', ','); }, somar() { const m = [...$root.querySelectorAll('input[name=jogo]:checked')]; this.n = m.length; this.total = m.reduce((s, e) => s + +e.dataset.tam, 0); } }" x-init="somar()" @change="somar()">
+  <div class="rot"><b>{{ n }} JOGOS</b><span>{{ gb }} GB · DESMARQUE O QUE NÃO QUISER</span></div>
+  {% for p, jogos in consoles %}
+  <div class="rot comp"><b>{{ p.nome|upper }} · {{ jogos|length }}</b><span>PASTA <code class="pasta">roms/{{ p.pasta }}</code></span></div>
+  {% if jogos %}
+  <div class="versoes lista-cartao">
+    {% for j in jogos %}
+    <label class="versao"><input type="checkbox" name="jogo" value="{{ j.id }}" data-tam="{{ j.tamanho }}" checked>
+      <span class="nome">{{ j.titulo }}{% if j.lb_votos %}<small>{{ j.lb_votos|votos }} votos</small>{% endif %}</span><span class="tam">{{ j.tamanho|tamanho }}</span></label>
+    {% endfor %}
+  </div>
+  {% else %}<p class="vazio" style="padding:4px 0">Nada coube (ou o console não tem jogos indexados).</p>{% endif %}
+  {% endfor %}
+  {% if bios %}
+  <p class="aviso-r36s"><b>BIOS</b> · o Minerva não entrega BIOS; ponha na pasta <code>bios</code> do cartão:{% for nome, dica in bios %} <b>{{ nome }}</b> ({{ dica }}){% if not loop.last %};{% endif %}{% endfor %}.</p>
+  {% endif %}
+  <div class="total" :class="{ estourou: total > {{ espaco }} }">
+    <span>TOTAL DO CARTÃO <small x-text="n + ' JOGOS'"></small></span>
+    <b x-text="fmt(total) + ' / {{ gb }} GB'"></b>
+  </div>
+  <span class="barrinha"><i :style="'width:' + Math.min(100, 100 * total / {{ espaco }}) + '%; --cor: var(--' + (total > {{ espaco }} ? 'vermelho' : 'amarelo') + ')'"></i></span>
+  <div class="acoes">
+    <button class="botao" :disabled="n == 0 || total > {{ espaco }}">▶ Pedir o cartão</button>
+    <span class="nota">Conta como 1 pedido do dia. Baixa só os arquivos escolhidos e entrega no seu PC fora do horário de ponta.</span>
+  </div>
+  <div id="cartao-erro"></div>
+</div>

@@ -26,9 +26,12 @@ app/
   indexer/           bencode, torrent/infohash, magnet, banco (SQLite + FTS5 trigram), atualização, CLI
   catalog/           análise de nomes No-Intro/Redump (titles.py), catálogo por jogo/versão/complemento,
                      arcade.py (DAT do FBNeo), r36s.py (o que roda no R36S) e console360.py
-                     (aba Xbox 360: sem mod × com mod/emulador)
+                     (aba Xbox 360: sem mod × com mod/emulador), busca.py (busca tolerante: romanos,
+                     siglas, acento) e cartao.py (monte seu cartão do R36S)
   meta/              libretro, IGDB, capas (lote: python -m app.meta.capas X360)
-  pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker
+  pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker, pedido de cartão
+  previsao.py        previsão de chegada no PC (fila de download + faixas bloqueadas do worker)
+  conversao.py       formatos de entrega (original / .chd / GOD) por plataforma
   qbit.py            cliente da Web API v2 do qBittorrent
   usuarios.py        usuários, senhas (PBKDF2), sessões; CLI
   web/               páginas (Jinja + HTMX + Alpine locais) e CSS
@@ -191,6 +194,22 @@ Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → ba
   PowerShell 5.1 não aceita `-LiteralPath`.
 - Se não consegue copiar, volta o pedido para `baixado` com a mensagem e avisa **uma vez**. Desliga o PC só se
   foi ele que ligou.
+- **Conferência**: depois do tamanho, compara o SHA-256 de cada arquivo no servidor (`sha256sum` pelo `leitor_tar`)
+  com o do PC (`Get-FileHash`). O torrent já garante o arquivo do servidor; isto pega a cópia corrompida. Se não
+  bater, apaga o arquivo no PC e falha (a próxima rodada copia de novo). O app marca `conferido='sha256'`.
+- **Conversão**: arquivos com `pedido_arquivos.converter` (`chd`/`god`) são extraídos e convertidos um por vez em
+  `.minerva-conv-<pedido>` ao lado deles, no disco de mídia, antes do WoL; a árvore resultante vai por
+  `copiar_arvore` (tamanho + SHA-256). Discos do mesmo jogo ganham `.m3u`. Se a conversão falhar, vai o `.zip`.
+- **Agenda**: a cada rodada o worker manda `POST /api/worker/agenda` com as faixas bloqueadas dos próximos 4 dias
+  (já com feriados) e a velocidade da cópia; o app usa isso na previsão de chegada.
+
+## 6a. Monte seu cartão (R36S)
+
+`cartao.escolher` pega até 400 candidatos por console (votos do LaunchBox, depois nota do IGDB) e reveza os
+consoles até encher 95% do espaço escolhido, pulando o que não cabe. `pedidos.criar_cartao` faz um pedido só
+(`jogo_id=0`, `formato='cartao'`) com a versão principal de cada jogo em `Cartao R36S <data>/roms/<pasta do
+ArkOS>`; CDs com `converter='chd'`. Conta como 1 pedido do dia; o teto é `cartao_max_gb` (padrão 64), não o
+limite por pedido. Arcade, DOS/ScummVM e PSP ficam de fora.
 
 ## Banco (SQLite)
 
@@ -209,9 +228,10 @@ COLUMN`).
 
 | Rota | Quem |
 |---|---|
-| `GET /api/saude`, `/api/busca`, `/api/jogos`, `/api/jogos/{id}`, `/api/plataformas`, `/capas/{id}`, `/capas/{id}/{lombada,disco,cartucho}` | qualquer um na rede |
+| `GET /api/saude` | qualquer um na rede (healthcheck) |
+| `GET /api/busca`, `/api/jogos`, `/api/jogos/{id}`, `/api/plataformas`, `/api/colecoes`, `/api/arquivos/…`, `/api/indexador`, `/capas/{id}`, `/capas/{id}/{lombada,disco,cartucho}` | usuário logado |
 | `POST /api/login`, `/api/logout`, `GET /api/eu` | sessão |
 | `POST /api/pedidos`, `GET /api/pedidos`, `POST /api/pedidos/{id}/cancelar` | usuário logado |
 | `POST /api/pedidos/{id}/aprovar`, `/api/indexador/atualizar`, `/api/capas/*` (casar, launchbox, igdb/validar), `GET /api/qbit/teste` | admin |
-| `GET/POST /api/worker/entregas…`, `/api/worker/apagar…` | token do worker |
+| `GET/POST /api/worker/entregas…`, `/api/worker/apagar…`, `POST /api/worker/agenda` | token do worker |
 | `/c/{código}`, `/configurar` | link de uso único |

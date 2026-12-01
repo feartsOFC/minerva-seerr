@@ -104,6 +104,18 @@ class TestPedidos(unittest.TestCase):
         v = next(x for x in j["versoes"] if x["rotulo"] == rotulo)
         return pedidos.criar(self.con, u, j["id"], v["chave"], self.qb)
 
+    def test_formato_de_entrega(self):
+        j = self._jogo("Halo 3")
+        v = next(x for x in j["versoes"] if x["rotulo"] == "Brazil")
+        with self.assertRaises(pedidos.ErroPedido):
+            pedidos.criar(self.con, self.bruno, j["id"], v["chave"], self.qb, formato="chd")   # .chd não é para 360
+        p = pedidos.criar(self.con, self.bruno, j["id"], v["chave"], self.qb, formato="god")
+        self.assertEqual(p["formato"], "god")
+        for f in self.qb.lista:
+            f["progress"] = 1.0
+        pedidos.sincronizar(self.con, self.qb)
+        self.assertEqual([x["formato"] for x in pedidos.entregas_pendentes(self.con)], ["god"])
+
     def test_so_o_arquivo_pedido_e_ligado(self):
         p = self._pedir(self.bruno, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
         self.assertEqual(p["status"], "na_fila")
@@ -150,8 +162,10 @@ class TestPedidos(unittest.TestCase):
         r = pedidos.relatar_entrega(self.con, b["id"], "entregue", None, "x", self.qb)
         self.assertEqual(r["apagar_arquivos"], ["Minerva_Myrient/Redump/Microsoft - Xbox 360/Guitar Hero III - Legends of Rock (USA) (Rev 1).zip"])
         self.assertIsNotNone(self.qb.torrent(self.qb.hash))
-        r = pedidos.relatar_entrega(self.con, a["id"], "entregue", None, "x", self.qb)
+        r = pedidos.relatar_entrega(self.con, a["id"], "entregue", None, "x", self.qb, conferido="sha256")
         self.assertEqual(r, {"apagar_arquivos": [], "torrents_apagados": []})   # o do lucas ainda usa o Halo
+        self.assertEqual(pedidos.pedido(self.con, a["id"])["conferido"], "sha256")
+        self.assertIsNone(pedidos.pedido(self.con, b["id"])["conferido"])        # worker antigo: sem conferência
         self.assertIn("Halo 3 (Brazil).zip", self.qb.ligados())
 
     def test_limites(self):

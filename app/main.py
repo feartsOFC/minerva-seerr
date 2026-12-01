@@ -14,7 +14,7 @@ from .catalog import catalogo
 from .indexer import store, update
 from .meta import capas
 
-app = FastAPI(title="minerva-seerr", version="0.6.2")
+app = FastAPI(title="minerva-seerr", version="0.7.0")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")
@@ -61,7 +61,7 @@ def saude():
         c.close()
 
 
-@app.get("/api/colecoes")
+@app.get("/api/colecoes", dependencies=[Depends(usuario_atual)])  # só logado (antes: qualquer um na rede)
 def listar_colecoes():
     c = _con()
     try:
@@ -70,7 +70,7 @@ def listar_colecoes():
         c.close()
 
 
-@app.get("/api/busca")
+@app.get("/api/busca", dependencies=[Depends(usuario_atual)])
 def busca(q: str = Query(..., min_length=1, max_length=200), colecao: str | None = None,
           limite: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
     c = _con()
@@ -80,7 +80,7 @@ def busca(q: str = Query(..., min_length=1, max_length=200), colecao: str | None
         c.close()
 
 
-@app.get("/api/arquivos/{colecao_id}/{idx}")
+@app.get("/api/arquivos/{colecao_id}/{idx}", dependencies=[Depends(usuario_atual)])
 def detalhe_arquivo(colecao_id: int, idx: int, trackers: int = Query(config.TRACKERS_NO_MAGNET, ge=0)):
     c = _con()
     try:
@@ -122,7 +122,7 @@ def atualizar_indice(tarefas: BackgroundTasks, forcar: bool = False):
     return _estado
 
 
-@app.get("/api/indexador")
+@app.get("/api/indexador", dependencies=[Depends(usuario_atual)])
 def estado_indexador():
     c = _con()
     try:
@@ -134,7 +134,7 @@ def estado_indexador():
 
 # --------------------------------------------------------------------------------------- catálogo (fase 2)
 
-@app.get("/api/plataformas")
+@app.get("/api/plataformas", dependencies=[Depends(usuario_atual)])
 def listar_plataformas():
     c = _con()
     try:
@@ -143,7 +143,7 @@ def listar_plataformas():
         c.close()
 
 
-@app.get("/api/jogos")
+@app.get("/api/jogos", dependencies=[Depends(usuario_atual)])
 def listar_jogos(q: str = Query("", max_length=200), plataforma: int | None = None, extras: bool = False,
                  ordem: str = Query("titulo", pattern="^(titulo|nota|ano)$"),
                  limite: int = Query(60, ge=1, le=200), offset: int = Query(0, ge=0)):
@@ -154,7 +154,7 @@ def listar_jogos(q: str = Query("", max_length=200), plataforma: int | None = No
         c.close()
 
 
-@app.get("/api/jogos/{jogo_id}")
+@app.get("/api/jogos/{jogo_id}", dependencies=[Depends(usuario_atual)])
 def detalhe_jogo(jogo_id: int):
     c = _con()
     try:
@@ -167,7 +167,7 @@ def detalhe_jogo(jogo_id: int):
         c.close()
 
 
-@app.get("/capas/{jogo_id}")
+@app.get("/capas/{jogo_id}", dependencies=[Depends(usuario_atual)])
 def capa(jogo_id: int):
     c = _con()
     try:
@@ -193,7 +193,7 @@ def casar_capas():
         c.close()
 
 
-@app.get("/capas/{jogo_id}/{tipo}")
+@app.get("/capas/{jogo_id}/{tipo}", dependencies=[Depends(usuario_atual)])
 def capa_extra(jogo_id: int, tipo: str):
     """Lombada, disco ou cartucho (caixa 3D). 404 = não tem; o card usa a própria capa no lugar."""
     if tipo not in capas.EXTRAS:
@@ -373,12 +373,27 @@ def worker_entregas():
         c.close()
 
 
-@app.post("/api/worker/entregas/{pid}", dependencies=[Depends(worker_autorizado)])
-def worker_relatar(pid: int, status: str = Body(...), mensagem: str | None = Body(None), destino: str | None = Body(None),
-                   falhou: bool = Body(False)):
+@app.post("/api/worker/agenda", dependencies=[Depends(worker_autorizado)])
+def worker_agenda(faixas: list = Body(...), velocidade_mb_s: float = Body(40)):
+    """O worker manda as faixas bloqueadas dos próximos dias ([início, fim, nome] em epoch) e a velocidade da cópia,
+    para a previsão de chegada (app/previsao.py)."""
+    limpas = [[float(f[0]), float(f[1]), str(f[2])[:60]] for f in faixas[:60] if len(f) >= 3 and float(f[1]) > float(f[0])]
     c = _con()
     try:
-        return pedidos.relatar_entrega(c, pid, status, mensagem, destino, pedidos.cliente(c), falhou=falhou)
+        store.definir_ajuste(c, "agenda_worker", {"faixas": limpas, "velocidade_mb_s": float(velocidade_mb_s),
+                                                  "em": time.time()})
+        return {"faixas": len(limpas)}
+    finally:
+        c.close()
+
+
+@app.post("/api/worker/entregas/{pid}", dependencies=[Depends(worker_autorizado)])
+def worker_relatar(pid: int, status: str = Body(...), mensagem: str | None = Body(None), destino: str | None = Body(None),
+                   falhou: bool = Body(False), conferido: str | None = Body(None)):
+    c = _con()
+    try:
+        return pedidos.relatar_entrega(c, pid, status, mensagem, destino, pedidos.cliente(c), falhou=falhou,
+                                       conferido=conferido)
     except pedidos.ErroPedido as e:
         raise HTTPException(400, str(e)) from e
     finally:

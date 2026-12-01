@@ -15,7 +15,10 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 
 ## O que tem
 
-- **Explorar**: busca rápida (SQLite FTS5), filtro por console, faixa "Em alta" e rolagem infinita.
+- **Explorar**: busca rápida e tolerante (SQLite FTS5; "gta 4", "ff7", "halo iii" e "pokémon" acham o jogo),
+  filtro por console, rolagem infinita, botão **↻ Surpreenda-me** (um jogo ao acaso do que está na tela) e a faixa
+  **Em alta lá fora**: os mais votados na comunidade do LaunchBox, por aba e por console.
+- **Selo "já é seu"**: os cards mostram **NO SEU PC** (já entregue para você) ou **PEDIDO** (em andamento).
 - **Caixas 3D**: cada jogo aparece como a caixa de verdade, na proporção do console (DVD, CD, cartucho de
   papelão…), com lombada. Passando o mouse (ou tocando, no celular), a caixa vira e o disco sai girando, ou o
   cartucho sobe. Sem arte do disco, a própria capa vira o disco.
@@ -23,8 +26,15 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
   DB (scan em alta, com lombada, disco e cartucho) e IGDB. Casamento certo vence aproximado, de qualquer fonte.
 - **Página do jogo**: caixa, sinopse, ano, nota e gênero (IGDB), versões agrupadas e, no
   Xbox 360, um interruptor por DLC e por title update. O total é conferido contra o limite enquanto você escolhe.
-- **Solicitações**: progresso ao vivo, cancelar (na fila), apagar do servidor (baixando ou baixado, antes de ir
-  para o PC; o dono nos próprios pedidos, o admin em todos), aprovar (admin) e repetir.
+- **Solicitações**: progresso ao vivo, previsão de chegada ("CHEGA NO PC hoje ~23:10", pela velocidade, pela fila
+  e pelos horários em que o servidor não copia), cancelar (na fila), apagar do servidor (baixando, baixado ou com
+  erro, antes de ir para o PC; o dono nos próprios pedidos, o admin em todos), aprovar (admin) e repetir.
+- **Entregar como**: CDs (PS1, Sega CD, PC Engine CD, Neo Geo CD, Saturn, Dreamcast) podem chegar em `.chd`
+  (vários discos ganham `.m3u`) e jogos de Xbox 360 em **GOD** para o Aurora; o worker converte no servidor
+  (`chdman`, `iso2god-rs`) e, se falhar, entrega o `.zip`. Toda cópia para o PC é conferida por **SHA-256**.
+- **Monte seu cartão (R36S)**: escolhe o espaço do cartão e os consoles; o Minerva enche com os jogos mais
+  populares de cada um, revezando consoles, já nas pastas do ArkOS (`roms/<console>`), CDs em `.chd` e a lista de
+  BIOS que faltam. Conta como um pedido do dia, com teto próprio (Ajustes).
 - **Fila de downloads**: um pedido baixa por vez (ajustável; 0 = sem limite); os outros ficam "esperando a vez" e
   começam sozinhos, por ordem de pedido.
 - **Ajustes** (admin): limite de GB por pedido, pedidos por dia, quantos baixam ao mesmo tempo, espaço mínimo no qBit, aprovação, pasta no PC,
@@ -46,7 +56,8 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 | Downloads | qBittorrent Web API v2 (torrent da coleção parado → prioridade 0 em tudo → liga só o pedido) |
 | Metadados | libretro-thumbnails (GitHub), LaunchBox Games DB (capas, lombada, disco, cartucho), IGDB (Twitch, opcional) |
 | Entrega | worker em Python no host: Wake-on-LAN, SSH + `tar`, aviso no Discord (opcional) |
-| Testes | 105 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
+| Conversão | `chdman` (MAME) e `iso2god-rs` no host, chamados pelo worker |
+| Testes | 128 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
 
 ## Coleções
 
@@ -118,6 +129,7 @@ baixa; respeite as leis do seu país.
 
 - Roda no **CT210** `minerva` (10.0.77.41, Debian 13, Docker) em `/opt/minerva-seerr`; nome
   **https://minerva.home** pelo Caddy do CT204; DNS pelo curinga `*.home` do Pi-hole (CT203).
+- Conversão no host: `chdman` (pacote `mame-tools`) e `/usr/local/bin/iso2god` (iso2god-rs v1.8.1).
 - qBittorrent do **CT206** (categoria `minerva`); entrega pelo worker `/usr/local/bin/homelab-minerva-entrega.py`
   (cron `/etc/cron.d/homelab-minerva-entrega`, mesmo lock do torrentbot `/run/homelab-torrent-destino.lock`).
 - Avisos no #pedidos-torrent pelo bot do torrentbot (CT201). Monitor no Uptime Kuma `CT210 - Minerva Web` e item

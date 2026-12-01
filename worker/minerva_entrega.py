@@ -5,7 +5,7 @@ Para cada pedido BAIXADO no app:
   - respeita as faixas bloqueadas (ponta da tarifa, backup) do worker do torrentbot;
   - liga o PC do dono por WoL se estiver desligado;
   - copia SÓ os arquivos do pedido (SSH + tar.exe do Windows) para <pasta de torrents do PC>/Jogos/<plataforma>
-    (DLCs em .../DLC/<jogo>, title updates em .../Updates/<jogo>), confere o tamanho de cada um;
+    (DLCs em .../DLC/<jogo>, title updates em .../Updates/<jogo>), confere o tamanho e depois o SHA-256 de cada um;
   - avisa o app (que tira o arquivo do torrent, ou apaga o torrent se ninguém mais usa) e apaga do disco do
     servidor o que o app liberou;
   - desliga o PC se foi o worker que ligou; avisa no #pedidos-torrent pelo bot do torrentbot.
@@ -16,13 +16,17 @@ os dois nunca ligarem/desligarem o mesmo PC ao mesmo tempo.
 Uso: minerva_entrega.py [--config /etc/minerva-seerr/worker.json] [--teste]
      --teste mostra o que faria, sem copiar, apagar, avisar nem mudar status.
 """
+import datetime as dt
 import importlib.util
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
 import urllib.request
+import zipfile
 
 ARGS = sys.argv[1:]
 TESTE = "--teste" in ARGS
@@ -53,12 +57,12 @@ def app(caminho, corpo=None):
         return json.loads(r.read() or b"null")
 
 
-def relatar(pid, status, mensagem=None, destino=None, falhou=False):
+def relatar(pid, status, mensagem=None, destino=None, falhou=False, conferido=None):
     if TESTE:
         print(f"  [app] #{pid} → {status} {mensagem or ''} {destino or ''}")
         return {}
     return app(f"/api/worker/entregas/{pid}", {"status": status, "mensagem": mensagem, "destino": destino,
-                                                     "falhou": falhou}) or {}
+                                                     "falhou": falhou, "conferido": conferido}) or {}
 
 
 def avisar(pid, texto):
@@ -114,6 +118,160 @@ def apagar_cancelados():
             app(f"/api/worker/apagar/{x['id']}", {})
 
 
+def _ps_longo(pc, script, timeout):
+    """base.ps com tempo maior (o Get-FileHash de um ISO de 8 GB num HD leva minutos)."""
+    import base64
+    script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + script
+    enc = base64.b64encode(script.encode("utf-16-le")).decode()
+    return base.ssh(pc, f"powershell -NoProfile -NonInteractive -EncodedCommand {enc}", timeout=timeout)
+
+
+def conferir_hash(pc, arquivos_host, destino):
+    """SHA-256 de cada arquivo no servidor (mesmo limite de leitura do modo cópia) × no PC (Get-FileHash).
+    O torrent já garante o arquivo do servidor; isto pega a cópia que chegou corrompida no PC. Se não bater, apaga
+    o arquivo do PC (a próxima rodada copia de novo) e falha."""
+    for p, tam in arquivos_host:
+        nome = os.path.basename(p)
+        r = subprocess.run(base.leitor_tar(["sha256sum", p], "minerva"), capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"sha256 no servidor falhou: {r.stderr.strip()[-150:]}")
+        local = r.stdout.split()[0].lower()
+        alvo = f"{destino}/{nome}".replace("'", "''")
+        r = _ps_longo(pc, f"(Get-FileHash -Algorithm SHA256 -LiteralPath '{alvo}').Hash", timeout=max(600, tam / 20e6))
+        remoto = (r.stdout.strip().splitlines() or [""])[-1].strip().lower()
+        if remoto != local:
+            base.ps(pc, f"Remove-Item -LiteralPath '{alvo}' -Force")
+            raise RuntimeError(f"{nome} chegou diferente no PC (SHA-256 não confere) — apagado, copio de novo")
+
+
+# ---------- conversão (formato do pedido: app/conversao.py) ----------
+VEL_CONVERSAO = 30e6   # B/s, estimativa para não começar uma entrega que cruze a faixa bloqueada
+ISO2GOD = "/usr/local/bin/iso2god"
+
+
+def nome_seguro(texto):
+    t = re.sub(r'[<>:"/\\|?*\'`$]', "", texto)
+    return re.sub(r"\s+", " ", t).strip(" .") or "Jogo"
+
+
+def _rodar(cmd, etapa):
+    r = subprocess.run(base.leitor_tar(cmd, "minerva"), capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        raise RuntimeError(f"{etapa} falhou: {(r.stderr or r.stdout).strip()[-200:]}")
+
+
+def _sem_disco(nome):
+    """"Final Fantasy VII (USA) (Disc 2)" → "Final Fantasy VII (USA)" (agrupa os discos no .m3u)."""
+    return re.sub(r"\s*\((Disc|Disk|CD) \d+[^)]*\)", "", nome).strip()
+
+
+def converter(p, locais):
+    """locais = [(caminho_no_host, tamanho, subpasta, converter)]. Converte os que têm `converter` ("chd"/"god"),
+    um por vez, num diretório temporário ao lado deles (disco de mídia).
+    → (tmp, saida): `saida` tem a árvore a copiar para a pasta do pedido no PC (<subpasta>/...). Quem chama apaga
+    `tmp`. Os arquivos sem `converter` não entram (vão pela cópia normal)."""
+    alvo = [(c, t, s, v) for c, t, s, v in locais if v]
+    if not alvo:
+        raise RuntimeError("nada para converter")
+    perto = os.path.dirname(alvo[0][0])
+    tmp = os.path.join(perto, f".minerva-conv-{p['id']}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    if shutil.disk_usage(perto).free < sum(t for _, t, _, _ in alvo) + 3 * max(t for _, t, _, _ in alvo) + 5e9:
+        raise RuntimeError("pouco espaço no disco de mídia para converter")
+    saida = os.path.join(tmp, "saida")
+    os.makedirs(saida)
+    chds: dict = {}                                     # subpasta → [nomes .chd] (para o .m3u)
+    for n, (c, t, sub, fmt) in enumerate(alvo):
+        extr = os.path.join(tmp, f"zip{n}")
+        os.makedirs(extr)
+        if c.lower().endswith(".zip"):
+            with zipfile.ZipFile(c) as z:
+                z.extractall(extr)                      # extractall já descarta caminhos absolutos e ".."
+        else:                                           # arquivo solto: link no mesmo disco, sem copiar
+            os.link(c, os.path.join(extr, os.path.basename(c)))
+
+        def achados(*exts):
+            return sorted(os.path.join(d, f) for d, _, fs in os.walk(extr) for f in fs if f.lower().endswith(exts))
+        dest = os.path.join(saida, sub) if sub else saida
+        os.makedirs(dest, exist_ok=True)
+        if fmt == "chd":
+            fontes = achados(".cue", ".gdi") or achados(".iso")
+            if not fontes:
+                raise RuntimeError(f"nenhum .cue/.gdi/.iso em {os.path.basename(c)}")
+            for f in fontes:
+                out = os.path.join(dest, os.path.splitext(os.path.basename(f))[0] + ".chd")
+                _rodar(["chdman", "createcd", "-i", f, "-o", out], "chdman")
+                chds.setdefault(sub, []).append(os.path.basename(out))
+        elif fmt == "god":
+            isos = achados(".iso")
+            if not isos:
+                raise RuntimeError(f"nenhum .iso em {os.path.basename(c)}")
+            for iso in isos:                            # vários discos: mesmo TitleID, um pacote por disco
+                _rodar([ISO2GOD, "--trim", iso, os.path.join(dest, nome_seguro(p["titulo"]))], "iso2god")
+        else:
+            raise RuntimeError(f"formato desconhecido: {fmt}")
+        shutil.rmtree(extr, ignore_errors=True)
+    for sub, nomes in chds.items():                     # vários discos do mesmo jogo → .m3u (o ArkOS troca o disco)
+        grupos: dict = {}
+        for x in nomes:
+            grupos.setdefault(_sem_disco(os.path.splitext(x)[0]), []).append(x)
+        for base_nome, discos in grupos.items():
+            if len(discos) > 1:
+                with open(os.path.join(saida, sub, nome_seguro(base_nome) + ".m3u"), "w", encoding="utf-8", newline="\n") as f:
+                    f.write("\n".join(sorted(discos)) + "\n")
+    return tmp, saida
+
+
+def _relativos(raiz):
+    return sorted(os.path.relpath(os.path.join(d, f), raiz).replace(os.sep, "/")
+                  for d, _, fs in os.walk(raiz) for f in fs)
+
+
+def _lista_ps(rels):
+    return "@(" + ",".join("'" + x.replace("'", "''") + "'" for x in rels) + ")"
+
+
+def copiar_arvore(pc, raiz, destino):
+    """Copia a árvore `raiz` (saída da conversão) para `destino` no PC; confere tamanho e SHA-256 de cada arquivo."""
+    rels = _relativos(raiz)
+    tamanhos = {x: os.path.getsize(os.path.join(raiz, x)) for x in rels}
+    alvo = destino.replace("'", "''")
+
+    def remotos():
+        r = base.ps(pc, f"[IO.Directory]::CreateDirectory('{alvo}') | Out-Null; {_lista_ps(rels)} | % {{ "
+                        f"$f = Join-Path '{alvo}' $_; if (Test-Path -LiteralPath $f) {{ $_ + '|' + (Get-Item -LiteralPath $f).Length }} }}")
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[-200:])
+        return {l.rsplit("|", 1)[0]: int(l.rsplit("|", 1)[1]) for l in r.stdout.splitlines() if "|" in l}
+
+    for _ in range(3):
+        if all(remotos().get(x) == t for x, t in tamanhos.items()):
+            break
+        leitor = subprocess.Popen(base.leitor_tar(["tar", "--format=pax", "-cf", "-", "-C", raiz] + rels, "minerva"),
+                                  stdout=subprocess.PIPE)
+        r = base.ssh(pc, f'tar -xf - -C "{destino}"', entrada=leitor.stdout, timeout=None)
+        leitor.stdout.close()
+        leitor.wait()
+        if r.returncode or leitor.returncode:
+            log(f"erro copiando a conversão: tar {leitor.returncode}, ssh {r.returncode} {r.stderr.strip()[-150:]}")
+            time.sleep(30)
+    erradas = [x for x, t in tamanhos.items() if remotos().get(x) != t]
+    if erradas:
+        raise RuntimeError(f"{len(erradas)} arquivo(s) convertidos não conferem no PC (ex.: {erradas[0]})")
+    locais = {}
+    for x in rels:
+        r = subprocess.run(base.leitor_tar(["sha256sum", os.path.join(raiz, x)], "minerva"), capture_output=True, text=True)
+        locais[x] = r.stdout.split()[0].lower() if r.returncode == 0 else ""
+    r = _ps_longo(pc, f"{_lista_ps(rels)} | % {{ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path '{alvo}' $_)).Hash "
+                      f"+ '|' + $_ }}", timeout=max(900, sum(tamanhos.values()) / 20e6))
+    remoto = {l.split("|", 1)[1]: l.split("|", 1)[0].lower() for l in r.stdout.splitlines() if "|" in l}
+    ruins = [x for x in rels if not locais[x] or remoto.get(x) != locais[x]]
+    if ruins:
+        base.ps(pc, f"{_lista_ps(ruins)} | % {{ Remove-Item -LiteralPath (Join-Path '{alvo}' $_) -Force -ErrorAction SilentlyContinue }}")
+        raise RuntimeError(f"{len(ruins)} arquivo(s) convertidos chegaram diferentes no PC (SHA-256) — apagados, copio de novo")
+    return len(rels)
+
+
 def copiar(pc, arquivos_host, destino):
     """arquivos_host = [(caminho_no_host, tamanho)]. Copia para `destino` (pasta no PC) e confere os tamanhos."""
     def remotos():
@@ -144,6 +302,17 @@ def copiar(pc, arquivos_host, destino):
         raise RuntimeError(f"{len(erradas)} arquivo(s) não conferem no PC (ex.: {erradas[0]})")
 
 
+def enviar_agenda(dias=4):
+    """Faixas bloqueadas dos próximos dias (já com feriados) + velocidade da cópia → previsão de chegada no app."""
+    hoje = dt.date.today()
+    faixas = [[a.timestamp(), b.timestamp(), nome] for n in range(dias)
+              for a, b, nome in base.bloqueios(hoje + dt.timedelta(days=n))]
+    if TESTE:
+        print(f"  [app] agenda: {len(faixas)} faixas")
+        return
+    app("/api/worker/agenda", {"faixas": faixas, "velocidade_mb_s": base.VELOCIDADE / 1e6})
+
+
 def main():
     try:
         est = json.load(open(ESTADO))
@@ -163,6 +332,10 @@ def main():
         apagar_cancelados()
     except Exception as e:  # noqa: BLE001 — não impede as entregas
         log(f"apagar cancelados falhou: {e}")
+    try:
+        enviar_agenda()
+    except Exception as e:  # noqa: BLE001 — a previsão é só informativa
+        log(f"agenda para a previsão falhou: {e}")
     pend = app("/api/worker/entregas")
     if not pend:
         return
@@ -187,7 +360,9 @@ def main():
         if p["pc"] in pc_falhou:
             log(f"#{pid}: pulado — a entrega anterior para o {pc['nome']} falhou nesta rodada")
             continue
-        motivo = base.bloqueado(p["tamanho"] / base.VELOCIDADE + 600)
+        fmt = p.get("formato") or "original"
+        t_conv = p["tamanho"] / VEL_CONVERSAO if fmt != "original" else 0
+        motivo = base.bloqueado(p["tamanho"] / base.VELOCIDADE + t_conv + 600)
         if motivo:
             log(f"#{pid}: esperando ({motivo}) — {p['titulo']}")
             if primeira_vez(pid, "esperando"):
@@ -200,7 +375,8 @@ def main():
             caminho, problema = local_do_arquivo(raiz, a["qbit_nome"], a["tamanho"])
             if not caminho:
                 break
-            locais.append((caminho, a["tamanho"], a.get("subpasta") or ""))
+            conv = a.get("converter") or (fmt if fmt in ("chd", "god") and not a.get("subpasta") else None)  # app antigo
+            locais.append((caminho, a["tamanho"], a.get("subpasta") or "", conv))
         if problema:
             log(f"#{pid}: {problema} — {p['titulo']}")
             if "movendo" not in problema and primeira_vez(pid, "sumiu"):
@@ -211,10 +387,22 @@ def main():
         log(f"#{pid}: copiar {p['titulo']} ({gb(p['tamanho'])}) → {pc['nome']}")
         if TESTE:
             continue
+        tmp_conv, saida_conv, nota_conv = None, None, ""
         try:
             if relatar(pid, "entregando").get("cancelado"):
                 log(f"#{pid}: apagado na interface — não copia")
                 continue
+            if any(x[3] for x in locais):  # converte antes de ligar o PC (pode levar uns minutos)
+                try:
+                    tc = time.time()
+                    tmp_conv, saida_conv = converter(p, locais)
+                    log(f"#{pid}: convertido para {fmt} em {(time.time() - tc) / 60:.0f} min")
+                except Exception as e:  # noqa: BLE001 — sem conversão, vai o .zip original
+                    log(f"#{pid}: conversão para {fmt} falhou: {e}")
+                    nota_conv = f" ⚠️ A conversão para {fmt.upper()} falhou ({str(e)[:120]}); foi o .zip original."
+                    if tmp_conv:
+                        shutil.rmtree(tmp_conv, ignore_errors=True)
+                    tmp_conv = saida_conv = None
             if p["pc"] not in acordados and not base.online(pc):
                 log(f"{pc['nome']} desligado → WoL")
                 if not base.acordar(pc):
@@ -222,9 +410,21 @@ def main():
                 acordados.add(p["pc"])
             pasta = base.escolher_destino(pc, p["tamanho"]).rstrip("/") + "/" + p["destino_relativo"]
             t0 = time.time()
-            for sub in sorted({x[2] for x in locais}):  # jogo na pasta da plataforma; DLC/Updates em subpastas
-                copiar(pc, [(c, t) for c, t, s in locais if s == sub], pasta + ("/" + sub if sub else ""))
-            r = relatar(pid, "entregue", destino=pasta)
+            # convertidos vão pela árvore da conversão (já confere SHA-256); o resto, como sempre
+            normais = [x for x in locais if not (saida_conv and x[3])]
+            if saida_conv:
+                copiar_arvore(pc, saida_conv, pasta)
+                nota_conv = (f" Convertido para GOD: copie a pasta `{nome_seguro(p['titulo'])}\\<TitleID>` para "
+                             "`Content\\0000000000000000` no HD do Xbox." if fmt == "god" else
+                             " CDs convertidos para .chd." if fmt == "cartao" else " Convertido para .chd.")
+            if fmt == "cartao":
+                nota_conv += " Copie a pasta `roms` para o cartão do R36S (junta com a que já existe)."
+            subs = sorted({x[2] for x in normais})
+            for sub in subs:  # jogo na pasta da plataforma; DLC/Updates em subpastas
+                copiar(pc, [(c, t) for c, t, s, _ in normais if s == sub], pasta + ("/" + sub if sub else ""))
+            for sub in subs:  # depois de tudo copiado: confere byte a byte (SHA-256)
+                conferir_hash(pc, [(c, t) for c, t, s, _ in normais if s == sub], pasta + ("/" + sub if sub else ""))
+            r = relatar(pid, "entregue", destino=pasta, conferido="sha256")
             for nome in r.get("apagar_arquivos", []):  # torrent ainda tem outros pedidos: apaga só este arquivo
                 for t in ARQ_TORRENT.get(nome, []):
                     for d in (t.get("save_path"), t.get("download_path")):
@@ -233,13 +433,18 @@ def main():
             mins = (time.time() - t0) / 60
             janela = pasta.replace("/", "\\")
             avisar(pid, f"💾 {rotulo}, pedido por {p['usuario']}, está no {pc['nome']} em `{janela}`"
-                        + (" (DLC/atualizações nas subpastas DLC e Updates)" if any(x[2] for x in locais) else "") + " "
-                        f"({len(locais)} arquivo(s), {gb(p['tamanho'])}, {mins:.0f} min, tamanhos conferidos). Apagado do servidor.")
+                        + (" (DLC/atualizações nas subpastas DLC e Updates)" if fmt != "cartao" and any(x[2] for x in locais) else "") + " "
+                        f"({len(locais)} arquivo(s), {gb(p['tamanho'])}, {mins:.0f} min, conferido por SHA-256). Apagado do servidor." + nota_conv)
             log(f"#{pid}: ok em {mins:.0f} min → {pasta}")
             est.pop(str(pid), None)
+            if tmp_conv:
+                shutil.rmtree(tmp_conv, ignore_errors=True)
         except Exception as e:  # noqa: BLE001
             log(f"#{pid}: falhou: {e}")
             pc_falhou.add(p["pc"])
+            if tmp_conv:
+                shutil.rmtree(tmp_conv, ignore_errors=True)
+                tmp_conv = None
             r = relatar(pid, "baixado", f"cópia falhou, tento de novo em 5 min: {str(e)[:200]}", falhou=True)
             if primeira_vez(pid, "erro_copia"):
                 parados = r.get("parados") or []

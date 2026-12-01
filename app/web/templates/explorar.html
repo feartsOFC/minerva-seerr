@@ -4,7 +4,7 @@
 {% block corpo %}
 <section class="p filtros">
   {% if r36s %}
-  <div class="rot"><b>R36S</b><span>RODA NO CONSOLE · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
+  <div class="rot"><b>R36S</b><span>RODA NO CONSOLE · {{ plats|sum(attribute='jogos') }} JOGOS · <a class="link-cartao" href="/r36s/cartao">MONTE SEU CARTÃO →</a></span></div>
   {% elif a360 %}
   <div class="rot"><b>XBOX 360</b><span>SEM MOD E COM MOD · {{ plats|sum(attribute='jogos') }} JOGOS</span></div>
   {% else %}
@@ -31,10 +31,11 @@
     {% else %}
     {% for p in plats %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
     {% endif %}
+    <a class="chip sorte" href="/surpresa?aba={{ aba }}&plataforma={{ plataforma or '' }}{% if x360 %}&x360=true{% endif %}&q={{ q|q }}" title="Abre um jogo ao acaso do que está na tela">↻ Surpreenda-me</a>
     <label><input type="checkbox" {% if extras %}checked{% endif %} onchange="location.href='{{ base }}?extras='+(this.checked?'true':'false')+'&plataforma={{ plataforma or '' }}&q={{ q|q }}'"> Demos e betas</label>
   </nav>
   {% if x360 %}
-  <p class="aviso-r36s"><b>Xbox clássico no Xbox 360</b> · só os {{ n360 }} jogos da lista oficial de retrocompatibilidade da Microsoft (fechada em 2007). O HD do 360 precisa dos arquivos de retrocompatibilidade. No 360 desbloqueado (RGH/JTAG), converta o ISO para pasta com <code>extract-xiso</code> e abra o <code>default.xbe</code> pelo Aurora; no 360 original, só gravando o disco.</p>
+  <p class="aviso-r36s"><b>Xbox clássico no Xbox 360</b> · só os {{ n360 }} jogos da lista oficial de retrocompatibilidade da Microsoft (fechada em 2007). O HD do 360 precisa dos arquivos de retrocompatibilidade. No 360 desbloqueado (BadAvatar, RGH/JTAG), converta o ISO para pasta com <code>extract-xiso</code> e abra o <code>default.xbe</code> pelo Aurora; no 360 original, só gravando o disco.</p>
   {% endif %}
   {% if a360 %}
   <p class="aviso-r36s">{% if atual %}<b>{{ atual.nome }}</b> · {% if atual.modo == 'nativo' %}sem mod · {{ atual.dica }}{% else %}com mod · emulador <b>{{ atual.emulador }}</b>{% if atual.nivel == 'parcial' %} · <em>roda só parte dos jogos</em>{% endif %}{% if atual.dica %} · {{ atual.dica }}{% endif %}{% endif %}{% else %}Xbox 360 desbloqueado por software (BadAvatar). <b>Sem mod</b>: jogos do próprio 360 e os de Xbox clássico da lista oficial de retrocompatibilidade — o console roda com o software dele; o desbloqueio só abre a cópia do HD pelo Aurora (num 360 de fábrica, só com o disco). <b>Com mod</b>: consoles leves por emuladores homebrew; <em>~</em> = roda só parte dos jogos.{% endif %}</p>
@@ -46,13 +47,17 @@
 
 {% if alta %}
 <section class="p">
+  {% if alta[0].fonte == 'fora' %}
+  <div class="rot"><b>EM ALTA LÁ FORA</b><span>MAIS VOTADOS NA COMUNIDADE LAUNCHBOX{% if atual %} · {{ atual.nome|upper }}{% endif %}</span></div>
+  {% else %}
   <div class="rot"><b>EM ALTA</b><span>MAIS PEDIDOS · MAIS BEM AVALIADOS</span></div>
+  {% endif %}
   <div class="faixa">
     {% for j in alta %}
     <a class="card" href="/jogo/{{ j.id }}">
-      {% call caixa(j) %}<span class="selo">{{ j.curto }}</span><span class="pos">{{ loop.index }}</span>{% endcall %}
+      {% call caixa(j) %}<span class="selo">{{ j.curto }}</span><span class="pos">{{ loop.index }}</span>{% if j.meu == 'pc' %}<span class="meu" title="Já foi entregue no seu PC">NO SEU PC</span>{% elif j.meu %}<span class="meu pedido" title="Você já pediu este jogo">PEDIDO</span>{% endif %}{% endcall %}
       <h3>{{ j.titulo }}</h3>
-      <div class="meta"><span>{{ j.ano or '' }}</span>{% if j.nota %}<em>★ {{ '%.1f'|format(j.nota) }}</em>{% endif %}</div>
+      <div class="meta"><span>{{ j.ano or '' }}</span>{% if j.fonte == 'fora' and j.lb_votos %}<em title="Nota da comunidade LaunchBox: {{ '%.1f'|format(j.lb_nota or 0) }}/5">{{ j.lb_votos|votos }} VOTOS</em>{% elif j.nota %}<em>★ {{ '%.1f'|format(j.nota) }}</em>{% endif %}</div>
     </a>
     {% endfor %}
   </div>

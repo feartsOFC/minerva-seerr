@@ -69,6 +69,35 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(pedidos.pedido(c, pid)["status"], "cancelado")
         c.close()
 
+    def test_surpresa(self):
+        cl = self.cliente("lucas", "senha-boa-2")
+        r = cl.get("/surpresa?aba=explorar&q=zzzzzz", follow_redirects=False)   # nada casa: volta para a aba
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/"))
+        self.assertEqual(cl.get("/surpresa?aba=x360&plataforma=", follow_redirects=False).headers["location"], "/x360")
+        self.assertEqual(self.cliente().get("/surpresa", follow_redirects=False).status_code, 303)  # sem login → login
+
+    def test_selo_ja_e_seu(self):
+        from app import config, web
+        from app.indexer import store
+        c = store.conectar(config.BANCO)
+        uid = c.execute("SELECT id FROM usuarios WHERE nome='lucas'").fetchone()[0]
+        for jid, st in ((501, "entregue"), (502, "baixando"), (503, "cancelado"), (501, "cancelado")):
+            c.execute("INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, "
+                      "tamanho, status, criado_em, atualizado_em) VALUES(?,?,'J','X','X','v','v',1,?,1,1)", (uid, jid, st))
+        c.commit()
+        jogos = web.marcar_meus(c, {"id": uid}, [{"id": i} for i in (501, 502, 503, 504)])
+        self.assertEqual([j["meu"] for j in jogos], ["pc", "pedido", None, None])
+        c.close()
+
+    def test_cartao(self):
+        cl = self.cliente("lucas", "senha-boa-2")
+        r = cl.get("/r36s/cartao")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("MONTE SEU CARTÃO", r.text)
+        self.assertEqual(cl.get("/parcial/cartao?gb=32").status_code, 200)
+        self.assertIn("✗", cl.post("/r36s/cartao/pedir", data={}).text)               # nenhum jogo marcado
+        self.assertEqual(self.cliente().get("/parcial/cartao").status_code, 401)
+
     def test_senha_errada(self):
         r = self.cliente().post("/login", data={"nome": "bruno", "senha": "x"})
         self.assertEqual(r.status_code, 401)
@@ -80,6 +109,14 @@ class TestWeb(unittest.TestCase):
             self.assertEqual(cl.get(url).status_code, 200, url)
         self.assertIn("PEDIDOS E LIMITES", cl.get("/ajustes").text)
         self.assertEqual(cl.get("/static/minerva.css").status_code, 200)
+
+    def test_api_do_catalogo_exige_login(self):
+        anonimo = self.cliente()
+        for url in ("/api/jogos?q=a", "/api/busca?q=a", "/api/plataformas", "/api/colecoes", "/api/indexador",
+                    "/api/jogos/1", "/api/arquivos/1/0", "/capas/1", "/capas/1/lombada"):
+            self.assertEqual(anonimo.get(url).status_code, 401, url)
+        self.assertEqual(anonimo.get("/api/saude").status_code, 200)            # healthcheck continua aberto
+        self.assertEqual(self.cliente("lucas", "senha-boa-2").get("/api/plataformas").status_code, 200)
 
     def test_usuario_comum_nao_ve_nem_muda_ajustes(self):
         cl = self.cliente("lucas", "senha-boa-2")

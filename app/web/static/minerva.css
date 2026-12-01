@@ -55,6 +55,8 @@ a { color: inherit; text-decoration: none; }
 .chips .chip b { font-weight: 400; color: inherit; opacity: .6; margin-left: 4px; }
 .chips label { margin-left: auto; color: var(--apagado); font-size: 10px; letter-spacing: .14em; display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .chips input[type=checkbox] { accent-color: var(--verde); }
+.chips .chip.sorte { color: var(--amarelo); border-color: color-mix(in srgb, var(--amarelo) 45%, transparent); }  /* surpreenda-me */
+.chips .chip.sorte:hover { color: #0a0a0a; background: var(--amarelo); border-color: var(--amarelo); }
 
 /* faixa "em alta" */
 .faixa { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 10px; overflow-x: auto; padding-bottom: 6px;
@@ -345,6 +347,11 @@ body:has(#buscando.htmx-request) #grade { opacity: .4; }
 .r36s-jogo em { font-style: normal; color: var(--amarelo, #ffd23f); }
 /* Xbox clássico que roda no 360 */
 .capa .selo.s360 { top: 6px; bottom: auto; background: var(--verde); }
+/* selo "já é seu": no topo à direita (na faixa EM ALTA, à esquerda, porque a posição fica à direita) */
+.capa .meu { position: absolute; top: 6px; right: 6px; z-index: 2; font: 700 9px var(--mono); letter-spacing: .1em; padding: 2px 5px;
+  background: rgba(10,10,10,.85); color: var(--verde); box-shadow: inset 0 0 0 1px var(--verde); }
+.capa .meu.pedido { color: var(--amarelo); box-shadow: inset 0 0 0 1px var(--amarelo); }
+.faixa .capa .meu { right: auto; left: 6px; }
 .r36s-jogo code { font: 500 11px var(--mono); color: var(--texto); }
 
 /* aba XBOX 360: grupos "sem mod" / "com mod" nos chips e o selo do modo na página do jogo */
@@ -352,3 +359,16 @@ body:has(#buscando.htmx-request) #grade { opacity: .4; }
 .chips .grupo:first-child { margin-top: 0; }
 .r36s-jogo .modo { font: 700 9.5px var(--mono); letter-spacing: .14em; color: #0a0a0a; background: var(--verde); padding: 1px 5px; margin-right: 4px; }
 .r36s-jogo .modo.mod { background: var(--amarelo, #ffd23f); }
+/* previsão de chegada no PC (Solicitações e página do jogo) */
+.obs.prev, .so.prev { color: var(--verde); letter-spacing: .08em; }
+.conf { color: var(--verde); letter-spacing: .08em; }  /* cópia conferida por SHA-256 */
+/* monte seu cartão (R36S) */
+.chips .chip.escolha { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.chips .chip.escolha input { accent-color: var(--verde); margin: 0; }
+.chips .chip.escolha:has(input:checked) { color: var(--texto); border-color: var(--verde); }
+.chips .chip.escolha i { font-style: normal; color: var(--amarelo); }
+.lista-cartao { max-height: 340px; overflow-y: auto; }
+.rot .link-cartao { color: var(--amarelo); text-decoration: none; }
+.rot .link-cartao:hover { text-decoration: underline; }
+.mini-capa.cartao-sd { display: grid; place-items: center; font: 900 18px var(--grot); font-stretch: 62%; color: #0a0a0a; background: var(--amarelo); text-decoration: none; }
+.rot code.pasta { font: 500 10px var(--mono); text-transform: none; letter-spacing: .04em; color: var(--texto); }  /* ArkOS diferencia maiúsculas */

@@ -75,6 +75,15 @@
     </div>
     {% endif %}
 
+    {% if formatos|length > 1 %}
+    <div class="rot comp"><b>ENTREGAR COMO</b><span>O SERVIDOR CONVERTE ANTES DE COPIAR · SÓ O JOGO (DLC/UPDATES VÃO COMO ESTÃO)</span></div>
+    <div class="versoes formatos">
+      {% for valor, rotulo, dica in formatos %}
+      <label class="versao"><input type="radio" name="formato" value="{{ valor }}" {% if loop.first %}checked{% endif %}>
+        <span class="nome">{{ rotulo|upper }}<small>{{ dica }}</small></span><span class="tam"></span></label>
+      {% endfor %}
+    </div>
+    {% endif %}
     <div class="total" :class="{ estourou: total > limite }">
       <span>TOTAL DO PEDIDO{% if j.dlcs or j.atualizacoes %} <small x-text="resumo"></small>{% endif %}</span>
       <b x-text="fmt(total) + ' / ' + fmt(limite)"></b>

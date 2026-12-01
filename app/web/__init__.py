@@ -1,4 +1,5 @@
 """Interface web (Jinja + HTMX + Alpine), no estilo "telemetria" do homepage.home."""
+import html
 import os
 import time
 import urllib.parse
@@ -7,8 +8,8 @@ from fastapi import APIRouter, Cookie, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from .. import config, pedidos, usuarios
-from ..catalog import catalogo, console360, r36s as r36s_mod
+from .. import config, conversao, pedidos, previsao, usuarios
+from ..catalog import cartao as cartao_mod, catalogo, console360, r36s as r36s_mod
 from ..indexer import store
 from ..meta import capas
 
@@ -23,6 +24,12 @@ ROTULO_STATUS = {
     "baixado": ("BAIXADO · ESPERANDO O PC", "amarelo"), "entregando": ("COPIANDO PARA O PC", "amarelo"),
     "entregue": ("DISPONÍVEL NO PC", "verde"), "erro": ("ERRO", "vermelho"), "cancelado": ("CANCELADO", "apagado"),
 }
+
+
+def votos(n) -> str:
+    """1234 → "1,2\u00a0MIL"; 87 → "87"."""
+    n = int(n or 0)
+    return f"{n / 1000:.1f}\u00a0MIL".replace(".", ",") if n >= 1000 else str(n)
 
 
 def tamanho(n) -> str:
@@ -47,7 +54,7 @@ def quando(ts) -> str:
     return time.strftime("%d/%m %H:%M", time.localtime(ts))
 
 
-tpl.env.filters.update(tamanho=tamanho, quando=quando, q=lambda s: urllib.parse.quote(str(s)))
+tpl.env.filters.update(tamanho=tamanho, quando=quando, votos=votos, q=lambda s: urllib.parse.quote(str(s)))
 # Caixa 3D dos cards: formato (proporção até a capa carregar, profundidade em fração da largura) e mídia.
 # "gira" = disco redondo que gira (sem arte do disco, a própria capa vira o disco); "sobe" = cartucho/UMD/disquete
 # sai da caixa (só com a imagem do LaunchBox); flyer de arcade não tem mídia.
@@ -76,7 +83,25 @@ def _usuario(c, token):
     return usuarios.da_sessao(c, token)
 
 
+def marcar_meus(c, u, jogos):
+    """Selo "já é seu" nos cards: meu = "pc" (já entregue no seu PC) ou "pedido" (pedido em andamento)."""
+    ids = [j["id"] for j in jogos or []]
+    if not u or not ids:
+        return jogos
+    ativos = ",".join("?" * len(pedidos.ATIVOS))
+    meus = {r[0]: ("pc" if r[1] else "pedido") for r in c.execute(
+        f"SELECT jogo_id, MAX(status='entregue'), MAX(status IN ({ativos})) FROM pedidos WHERE usuario_id=? AND "
+        f"jogo_id IN ({','.join('?' * len(ids))}) GROUP BY jogo_id HAVING MAX(status='entregue') OR MAX(status IN ({ativos}))",
+        (*pedidos.ATIVOS, u["id"], *ids, *pedidos.ATIVOS))}
+    for j in jogos:
+        j["meu"] = meus.get(j["id"])
+    return jogos
+
+
 def _pagina(request, nome, c, u, **ctx):
+    for k in ("jogos", "alta"):
+        if ctx.get(k):
+            marcar_meus(c, u, ctx[k])
     return tpl.TemplateResponse(request, nome, {"u": u, "plats": catalogo.plataformas(c), **ctx})
 
 
@@ -154,22 +179,43 @@ def sair(minerva_sessao: str | None = Cookie(None)):
 
 # ---------------------------------------------------------------------------------------------- explorar
 
-def em_alta(c, limite=12):
-    """Mais pedidos nos últimos 30 dias; completa com os mais bem avaliados no IGDB que têm capa."""
+def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None):
+    """Ranking "Em alta lá fora": mais votados pela comunidade do LaunchBox (nota desempata), dentro da aba/plataforma.
+    Um título por nome (o mesmo jogo em vários consoles aparece uma vez, no mais votado). Sem os dados do
+    LaunchBox ainda (cache velho), cai no antigo: mais pedidos na casa + nota do IGDB."""
+    filtro, params = "", []
+    if plataforma_id:
+        filtro, params = "AND j.plataforma_id=? ", [plataforma_id]
+    elif plataforma_ids is not None:
+        ids = list(plataforma_ids) or [-1]
+        filtro, params = f"AND j.plataforma_id IN ({','.join('?' * len(ids))}) ", ids
+    if retro:
+        filtro += "AND (j.plataforma_id != ? OR j.x360=1) "
+        params.append(retro)
+    # um lugar por jogo do LaunchBox: a versão japonesa ("Super Mario Bros. 4") casa com o mesmo id do "Super Mario
+    # World" — fica a que tem mais versões no Minerva (em geral a ocidental)
     ids = [r[0] for r in c.execute(
-        "SELECT jogo_id FROM pedidos WHERE criado_em > ? AND status != 'cancelado' GROUP BY jogo_id "
-        "ORDER BY COUNT(*) DESC, MAX(criado_em) DESC LIMIT ?", (time.time() - 30 * 86400, limite))]
-    if len(ids) < limite:
-        ids += [r[0] for r in c.execute(
-            "SELECT j.id FROM jogos j JOIN metadados m ON m.jogo_id=j.id WHERE m.nota IS NOT NULL AND j.so_extras=0 "
-            "AND j.capa_fonte IS NOT NULL AND m.incerto=0 AND j.qtd_versoes>0 ORDER BY m.nota DESC, m.ano DESC LIMIT ?",
-            (limite * 2,)) if r[0] not in ids][: limite - len(ids)]
+        "SELECT id FROM (SELECT j.id, j.lb_votos, j.lb_nota, ROW_NUMBER() OVER (PARTITION BY COALESCE(j.lb_id, lower(j.titulo)) "
+        "ORDER BY j.qtd_versoes DESC, length(j.titulo)) AS n FROM jogos j WHERE j.lb_votos IS NOT NULL AND j.so_extras=0 "
+        f"AND j.qtd_versoes>0 AND j.capa_fonte IS NOT NULL {filtro}) WHERE n=1 ORDER BY lb_votos DESC, lb_nota DESC LIMIT ?",
+        (*params, limite))]
+    fonte = "fora"
+    if not ids and not plataforma_id and plataforma_ids is None:
+        fonte = "casa"
+        ids = [r[0] for r in c.execute(
+            "SELECT jogo_id FROM pedidos WHERE criado_em > ? AND status != 'cancelado' GROUP BY jogo_id "
+            "ORDER BY COUNT(*) DESC, MAX(criado_em) DESC LIMIT ?", (time.time() - 30 * 86400, limite))]
+        if len(ids) < limite:
+            ids += [r[0] for r in c.execute(
+                "SELECT j.id FROM jogos j JOIN metadados m ON m.jogo_id=j.id WHERE m.nota IS NOT NULL AND j.so_extras=0 "
+                "AND j.capa_fonte IS NOT NULL AND m.incerto=0 AND j.qtd_versoes>0 ORDER BY m.nota DESC, m.ano DESC LIMIT ?",
+                (limite * 2,)) if r[0] not in ids][: limite - len(ids)]
     if not ids:
         return []
     marcas = ",".join("?" * len(ids))
-    por_id = {r["id"]: dict(r) for r in c.execute(
-        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, p.curto, m.ano, m.nota, {catalogo.EXTRAS_SQL} "
-        f"FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
+    por_id = {r["id"]: dict(r, fonte=fonte) for r in c.execute(
+        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, j.lb_votos, j.lb_nota, p.curto, m.ano, m.nota, "
+        f"{catalogo.EXTRAS_SQL} FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
         f"{catalogo.EXTRAS_JOIN}WHERE j.id IN ({marcas})", ids)}
     return [por_id[i] for i in ids if i in por_id]
 
@@ -187,7 +233,7 @@ def explorar(request: Request, q: str = "", plataforma: int | None = None, extra
         jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, so_x360=x360)
         (n360,) = c.execute("SELECT COUNT(*) FROM jogos WHERE x360=1 AND qtd_versoes>0").fetchone()
         return _pagina(request, "explorar.html", c, u, q=q, plataforma=plataforma, extras=extras, jogos=jogos,
-                       alta=em_alta(c) if not q and not plataforma and not x360 else [], offset=48, inicio=True,
+                       alta=em_alta(c, plataforma_id=plataforma) if not q and not x360 else [], offset=48, inicio=True,
                        aba="explorar", base="/", r36s=False, x360=x360, n360=n360)
     finally:
         c.close()
@@ -205,11 +251,77 @@ def explorar_r36s(request: Request, q: str = "", plataforma: int | None = None, 
         ps = plats_r36s(c)
         if plataforma not in {p["id"] for p in ps}:
             plataforma = None
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps])
+        jogos = marcar_meus(c, u, catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps]))
+        alta = marcar_meus(c, u, em_alta(c, plataforma_id=plataforma, plataforma_ids=[p["id"] for p in ps])) if not q else []
         atual = next((p for p in ps if p["id"] == plataforma), None)
         return tpl.TemplateResponse(request, "explorar.html", {
-            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": [],
+            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": alta,
             "offset": 48, "inicio": True, "aba": "r36s", "base": "/r36s", "r36s": True, "atual": atual})
+    finally:
+        c.close()
+
+
+# ---------------------------------------------------------------------------------------------- cartão R36S
+
+TAMANHOS_CARTAO = (8, 16, 32, 64, 128, 256)
+
+
+def _plats_cartao(c):
+    return [p for p in plats_r36s(c) if cartao_mod.aceita(p["sistema"])]
+
+
+@rota.get("/r36s/cartao", response_class=HTMLResponse)
+def pagina_cartao(request: Request, minerva_sessao: str | None = Cookie(None)):
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return _login()
+        teto = int(pedidos.ajustes(c)["cartao_max_gb"])
+        tams = [g for g in TAMANHOS_CARTAO if g <= teto] or [teto]
+        return tpl.TemplateResponse(request, "cartao.html", {"u": u, "plats": _plats_cartao(c), "tams": tams,
+                                                             "padrao": 32 if 32 in tams else tams[-1], "aba": "r36s"})
+    finally:
+        c.close()
+
+
+@rota.get("/parcial/cartao", response_class=HTMLResponse)
+def parcial_cartao(request: Request, gb: int = 32, p: list[int] = Query(default=[]),
+                   minerva_sessao: str | None = Cookie(None)):
+    """Prévia: os jogos escolhidos para o espaço e os consoles marcados (cada um com caixinha para tirar)."""
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return HTMLResponse("", 401)
+        teto = int(pedidos.ajustes(c)["cartao_max_gb"])
+        gb = max(1, min(gb, teto))
+        validos = {x["id"]: x for x in _plats_cartao(c)}
+        ids = [i for i in p if i in validos]
+        jogos = cartao_mod.escolher(c, ids, cartao_mod.orcamento(gb))
+        grupos = {}
+        for j in jogos:
+            grupos.setdefault(j["sistema"], []).append(j)
+        consoles = [(validos[i], grupos.get(validos[i]["sistema"], [])) for i in ids]
+        bios = [(x["nome"], x["dica"]) for x, js in consoles if js and "BIOS" in (x["dica"] or "")]
+        return tpl.TemplateResponse(request, "_cartao.html", {"consoles": consoles, "bios": bios, "gb": gb,
+                                                              "espaco": cartao_mod.orcamento(gb), "n": len(jogos)})
+    finally:
+        c.close()
+
+
+@rota.post("/r36s/cartao/pedir", response_class=HTMLResponse)
+def pedir_cartao(jogo: list[int] = Form(default=[]), minerva_sessao: str | None = Cookie(None)):
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return HTMLResponse("faça login", 401)
+        try:
+            pedidos.criar_cartao(c, u, jogo)
+        except pedidos.ErroPedido as e:
+            return HTMLResponse(f'<p class="erro-msg">✗ {html.escape(str(e))}</p>')
+        return HTMLResponse("", headers={"HX-Redirect": "/solicitacoes?todos=false"})
     finally:
         c.close()
 
@@ -226,11 +338,14 @@ def explorar_360(request: Request, q: str = "", plataforma: int | None = None, e
         ps = plats_360(c)
         if plataforma not in {p["id"] for p in ps}:
             plataforma = None
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps],
-                                      xbox_so_retro=_xbox_id(ps))
+        jogos = marcar_meus(c, u, catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, plataforma_ids=[p["id"] for p in ps],
+                                                        xbox_so_retro=_xbox_id(ps)))
+        nativos = [p["id"] for p in ps if p.get("modo") == "nativo"]  # sem console escolhido: só os jogos do 360
+        alta = marcar_meus(c, u, em_alta(c, plataforma_id=plataforma, plataforma_ids=nativos,
+                                         retro=_xbox_id(ps))) if not q else []
         atual = next((p for p in ps if p["id"] == plataforma), None)
         return tpl.TemplateResponse(request, "explorar.html", {
-            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": [],
+            "u": u, "plats": ps, "q": q, "plataforma": plataforma, "extras": extras, "jogos": jogos, "alta": alta,
             "offset": 48, "inicio": True, "aba": "x360", "base": "/x360", "a360": True, "atual": atual})
     finally:
         c.close()
@@ -244,7 +359,8 @@ def parcial_catalogo(request: Request, q: str = "", plataforma: str = "", extras
     plataforma = int(plataforma) if plataforma.strip().isdigit() else None
     c = _con()
     try:
-        if not _usuario(c, minerva_sessao):
+        u = _usuario(c, minerva_sessao)
+        if not u:
             return HTMLResponse("", 401)
         ids, retro = None, None
         if r36s:
@@ -254,10 +370,34 @@ def parcial_catalogo(request: Request, q: str = "", plataforma: str = "", extras
             ids, retro = [p["id"] for p in ps], _xbox_id(ps)
         jogos = catalogo.listar_jogos(c, q, None if x360 else plataforma, extras, 48, offset, plataforma_ids=ids,
                                       so_x360=x360, xbox_so_retro=retro)
+        marcar_meus(c, u, jogos)
         return tpl.TemplateResponse(request, "_cards.html", {"jogos": jogos, "q": q, "plataforma": plataforma,
                                                              "extras": extras, "offset": offset + 48,
                                                              "inicio": offset == 0, "r36s": r36s, "x360": x360,
                                                              "a360": a360})
+    finally:
+        c.close()
+
+
+@rota.get("/surpresa")
+def surpresa(q: str = "", plataforma: str = "", aba: str = "explorar", x360: bool = False,
+             minerva_sessao: str | None = Cookie(None)):
+    """Surpreenda-me: um jogo ao acaso dentro do que a tela mostra (aba, plataforma, busca)."""
+    plat = int(plataforma) if plataforma.strip().isdigit() else None
+    c = _con()
+    try:
+        if not _usuario(c, minerva_sessao):
+            return _login()
+        ids, retro = None, None
+        if aba == "r36s":
+            ids = [p["id"] for p in plats_r36s(c)]
+        elif aba == "x360":
+            ps = plats_360(c)
+            ids, retro = [p["id"] for p in ps], _xbox_id(ps)
+        j = catalogo.listar_jogos(c, q, None if x360 else plat, False, 1, 0, "aleatorio", plataforma_ids=ids,
+                                  so_x360=x360, xbox_so_retro=retro)
+        volta = {"r36s": "/r36s", "x360": "/x360"}.get(aba, "/")
+        return RedirectResponse(f"/jogo/{j[0]['id']}" if j else volta, 303)
     finally:
         c.close()
 
@@ -275,17 +415,18 @@ def pagina_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
         j = catalogo.jogo(c, jogo_id)
         if not j:
             return HTMLResponse("jogo não existe", 404)
-        meus = pedidos.do_jogo(c, jogo_id, u["id"])
+        meus = com_previsao(c, pedidos.do_jogo(c, jogo_id, u["id"]))
         a = pedidos.ajustes(c)
         return _pagina(request, "jogo.html", c, u, j=j, meus=meus, limite=a["limite_gb"] * pedidos.GB, aba="explorar",
-                       r36s=r36s_mod.info(j["sistema"]), c360=console360.info(j["sistema"], j.get("x360")))
+                       r36s=r36s_mod.info(j["sistema"]), c360=console360.info(j["sistema"], j.get("x360")),
+                       formatos=conversao.opcoes(j["sistema"]))
     finally:
         c.close()
 
 
 @rota.post("/jogo/{jogo_id}/pedir", response_class=HTMLResponse)
 def pedir(request: Request, jogo_id: int, versao: str = Form(""), extra: list[int] = Form(default=[]),
-          minerva_sessao: str | None = Cookie(None)):
+          formato: str = Form("original"), minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         u = _usuario(c, minerva_sessao)
@@ -293,11 +434,11 @@ def pedir(request: Request, jogo_id: int, versao: str = Form(""), extra: list[in
             return HTMLResponse("faça login", 401)
         erro = None
         try:
-            pedidos.criar(c, u, jogo_id, versao, extras=extra)
+            pedidos.criar(c, u, jogo_id, versao, extras=extra, formato=formato)
         except pedidos.ErroPedido as e:
             erro = str(e)
         return tpl.TemplateResponse(request, "_status_jogo.html",
-                                    {"meus": pedidos.do_jogo(c, jogo_id, u["id"]), "erro": erro, "jogo_id": jogo_id})
+                                    {"meus": com_previsao(c, pedidos.do_jogo(c, jogo_id, u["id"])), "erro": erro, "jogo_id": jogo_id})
     finally:
         c.close()
 
@@ -309,7 +450,7 @@ def status_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
         u = _usuario(c, minerva_sessao)
         if not u:
             return HTMLResponse("", 401)
-        return tpl.TemplateResponse(request, "_status_jogo.html", {"meus": pedidos.do_jogo(c, jogo_id, u["id"]),
+        return tpl.TemplateResponse(request, "_status_jogo.html", {"meus": com_previsao(c, pedidos.do_jogo(c, jogo_id, u["id"])),
                                                                    "jogo_id": jogo_id})
     finally:
         c.close()
@@ -320,7 +461,16 @@ def status_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
 def _lista_pedidos(c, u, todos):
     ver_todos = u["papel"] == "admin" and todos
     lista = pedidos.listar(c, None if ver_todos else u["id"], 200)
-    return lista, ver_todos
+    return com_previsao(c, lista), ver_todos
+
+
+def com_previsao(c, lista):
+    """p["previsao"] = "hoje ~23:10" para os pedidos que ainda vão chegar no PC (estimativa, ver previsao.py)."""
+    if any(p["status"] in pedidos.ATIVOS for p in lista):
+        prev = previsao.calcular(c)
+        for p in lista:
+            p["previsao"] = previsao.texto(prev.get(p["id"]))
+    return lista
 
 
 @rota.get("/solicitacoes", response_class=HTMLResponse)
@@ -440,9 +590,10 @@ async def salvar_pedidos(request: Request, minerva_sessao: str | None = Cookie(N
         if not _admin(c, minerva_sessao):
             return _res(False, "só o admin")
         try:
-            num = {"limite_gb": (1, 500), "pedidos_por_dia": (1, 100), "espaco_minimo_gb": (0, 2000), "baixando_max": (0, 20)}
+            num = {"limite_gb": (1, 500), "pedidos_por_dia": (1, 100), "espaco_minimo_gb": (0, 2000), "baixando_max": (0, 20),
+                   "cartao_max_gb": (1, 1024)}
             for k, (lo, hi) in num.items():
-                if k == "baixando_max" and k not in form:  # página aberta antes do campo existir
+                if k in ("baixando_max", "cartao_max_gb") and k not in form:  # página aberta antes do campo existir
                     continue
                 v = int(form.get(k, ""))
                 if not lo <= v <= hi:

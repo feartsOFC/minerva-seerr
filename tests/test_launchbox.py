@@ -12,7 +12,7 @@ from app.meta import capas, launchbox
 
 XML = """<?xml version="1.0" standalone="yes"?>
 <LaunchBox>
-  <Game><Name>Forza Horizon</Name><DatabaseID>1</DatabaseID><Platform>Microsoft Xbox 360</Platform></Game>
+  <Game><Name>Forza Horizon</Name><DatabaseID>1</DatabaseID><CommunityRating>4.25</CommunityRating><Platform>Microsoft Xbox 360</Platform><CommunityRatingCount>321</CommunityRatingCount></Game>
   <Game><Name>The Legend of Zelda: A Link to the Past</Name><DatabaseID>2</DatabaseID>
     <Platform>Super Nintendo Entertainment System</Platform></Game>
   <Game><Name>Alter Ego</Name><DatabaseID>3</DatabaseID><Platform>Sega Genesis</Platform></Game>
@@ -57,6 +57,7 @@ class TestIndice(unittest.TestCase):
         self.assertNotIn("Windows", self.ind["chaves"])
         self.assertNotIn("sem imagem", x360)  # sem frente não entra (nem pelo disco)
         self.assertEqual(x360["doax2"], "7")  # nome alternativo
+        self.assertEqual(self.ind["pop"], {"1": [4.25, 321]})  # votos da comunidade (ranking "Em alta lá fora")
 
     def test_casamentos(self):
         snes = launchbox.Casador(self.ind, "Nintendo - Super Nintendo Entertainment System")
@@ -130,6 +131,8 @@ class TestEscolha(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "_listas", "launchbox-Metadata.zip")))
         self.assertEqual(self.capa(1), ("launchbox", "fh-na.jpg", 0))
         self.assertEqual(self.capa(2), ("libretro", "Dead or Alive Xtreme 2 (USA)", 0))
+        self.assertEqual(self.con.execute("SELECT lb_nota, lb_votos FROM jogos WHERE id=1").fetchone()[:], (4.25, 321))
+        self.assertEqual(self.con.execute("SELECT lb_votos FROM jogos WHERE id=3").fetchone()[0], None)
         self.assertIsNone(self.capa(3)[0])
         # quem ganhou capa esquece a falha antiga (capa_buscada_em) e baixa na próxima visita
         self.assertIsNone(self.con.execute("SELECT capa_buscada_em FROM jogos WHERE id=1").fetchone()[0])

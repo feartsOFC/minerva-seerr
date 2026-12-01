@@ -66,6 +66,14 @@ class TestCatalogo(unittest.TestCase):
         self.assertEqual(nomes(), ["Forza Motorsport 3", "Guitar Hero III - Legends of Rock", "Halo 3"])
         self.assertIn("Kinect Demo Disc", nomes(incluir_extras=True))
         self.assertEqual(nomes(q="guitar"), ["Guitar Hero III - Legends of Rock"])
+        # busca tolerante: número ↔ romano, sigla, acento
+        self.assertEqual(nomes(q="guitar hero 3"), ["Guitar Hero III - Legends of Rock"])
+        self.assertEqual(nomes(q="halo iii"), ["Halo 3"])
+        self.assertEqual(nomes(q="gh3"), [])                                     # "gh" não é sigla conhecida
+        self.assertEqual(nomes(q="fórza"), ["Forza Motorsport 3"])
+        self.assertEqual(nomes(q="halo 4"), [])                                  # continua exigindo todos os termos
+        self.assertEqual(nomes(q="3")[0], "Forza Motorsport 3")                 # sem prefixo: ordem alfabética
+        self.assertEqual(nomes(q="halo 3"), ["Halo 3"])
         self.assertEqual(nomes(q="halo 3"), ["Halo 3"])
 
     def test_reindexar_mantem_id_do_jogo(self):

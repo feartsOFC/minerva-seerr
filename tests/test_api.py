@@ -24,10 +24,13 @@ class TestAPI(unittest.TestCase):
         dados, cls.hash = torrent_sintetico(ENTRADAS_COM_PADS)
         url = "https://cdn.example/Minerva_Myrient%20-%20Redump%20-%20Microsoft%20-%20Xbox%20360.torrent"
         cls.cid = store.gravar_colecao(c, url, nome_colecao(url), "/x", ler_torrent(dados))
+        from app import usuarios
+        usuarios.criar(c, "ana", "senha-boa-3")
         c.commit()
         c.close()
         from app.main import app
         cls.cli = TestClient(app)
+        cls.cli.post("/api/login", json={"nome": "ana", "senha": "senha-boa-3"})  # o catálogo exige login
 
     @classmethod
     def tearDownClass(cls):

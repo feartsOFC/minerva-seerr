@@ -95,8 +95,9 @@ TIPOS = ("Box - Front", "Box - Spine", "Disc", "Cart - Front")  # → frente, lo
 
 def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
     """Lê o Metadata.xml de dentro do zip (sem extrair).
-    → {"chaves": {plataforma: {chave: id}}, "imagens": {id: [frente, lombada, disco, cartucho]}}; só jogos com frente."""
-    jogo, nomes, imgs = {}, {}, {}
+    → {"chaves": {plataforma: {chave: id}}, "imagens": {id: [frente, lombada, disco, cartucho]},
+       "pop": {id: [nota da comunidade 0–5, votos]}}; só jogos com frente."""
+    jogo, nomes, imgs, pop = {}, {}, {}, {}
     with zipfile.ZipFile(arquivo_zip) as z, z.open("Metadata.xml") as f:
         for _, el in ET.iterparse(f):
             tag = el.tag
@@ -106,6 +107,12 @@ def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
                     i = el.findtext("DatabaseID")
                     jogo[i] = p
                     nomes.setdefault(i, []).append(el.findtext("Name") or "")
+                    try:  # popularidade lá fora (ranking "Em alta"): votos da comunidade do LaunchBox
+                        votos = int(el.findtext("CommunityRatingCount") or 0)
+                        if votos:
+                            pop[i] = [round(float(el.findtext("CommunityRating") or 0), 2), votos]
+                    except ValueError:
+                        pass
                 el.clear()
             elif tag == "GameAlternateName":
                 i = el.findtext("DatabaseID")
@@ -132,7 +139,7 @@ def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
             k = chave(n)
             if k:
                 por_chave.setdefault(k, i)
-    return {"chaves": chaves, "imagens": imagens}
+    return {"chaves": chaves, "imagens": imagens, "pop": {i: v for i, v in pop.items() if i in imagens}}
 
 
 def _baixar(url: str, destino: str):
@@ -150,6 +157,8 @@ def indice(pasta_cache: str, baixar=_baixar) -> dict:
     if os.path.exists(arq) and time.time() - os.path.getmtime(arq) < VALIDADE:
         with open(arq, encoding="utf-8") as f:
             ind = json.load(f)
+        if "pop" not in ind:  # cache de antes do ranking (01/12/2026): refaz já
+            ind = None
     if ind is None:
         zipado = os.path.join(pasta_cache, "launchbox-Metadata.zip")
         try:

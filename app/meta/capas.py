@@ -162,6 +162,10 @@ def casar_launchbox(con, plataforma_id: int | None = None, baixar=None, escolher
             "AND c.fonte!='launchbox') FROM jogos j WHERE j.plataforma_id=? AND j.qtd_versoes>0", (pid,)).fetchall()
         for jid, titulo, tem_certa in jogos:
             r = cas.casar(titulo, aproximado=not tem_certa)
+            # ranking "Em alta lá fora": só com casamento certo (o aproximado pode ser outro jogo)
+            pop = ind.get("pop", {}).get(r[0]) if r and not r[1] else None
+            con.execute("UPDATE jogos SET lb_nota=?, lb_votos=?, lb_id=? WHERE id=?",
+                        (pop[0] if pop else None, pop[1] if pop else None, r[0] if r and not r[1] else None, jid))
             if not r:
                 propor(con, jid, "launchbox", None)
                 con.execute("DELETE FROM capas_extras WHERE jogo_id=?", (jid,))

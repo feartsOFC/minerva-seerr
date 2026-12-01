@@ -1,7 +1,7 @@
 {% from "_caixa.html" import caixa %}
 {% for j in jogos %}
 <a class="card" href="/jogo/{{ j.id }}">
-  {% call caixa(j) %}<span class="selo">{{ j.curto }}</span>{% if j.x360 %}<span class="selo s360" title="Roda no Xbox 360">360</span>{% endif %}{% if j.capa_incerta %}<span class="incerta" title="Capa casada por nome parecido">≈ CAPA</span>{% endif %}{% endcall %}
+  {% call caixa(j) %}<span class="selo">{{ j.curto }}</span>{% if j.x360 %}<span class="selo s360" title="Roda no Xbox 360">360</span>{% endif %}{% if j.meu == 'pc' %}<span class="meu" title="Já foi entregue no seu PC">NO SEU PC</span>{% elif j.meu %}<span class="meu pedido" title="Você já pediu este jogo">PEDIDO</span>{% endif %}{% if j.capa_incerta %}<span class="incerta" title="Capa casada por nome parecido">≈ CAPA</span>{% endif %}{% endcall %}
   <h3>{{ j.titulo }}</h3>
   <div class="meta"><span>{{ j.ano or '' }}{% if j.ano and j.qtd_versoes > 1 %} · {% endif %}{% if j.qtd_versoes > 1 %}{{ j.qtd_versoes }} VERSÕES{% endif %}</span><em>{{ j.tamanho_princ|tamanho }}</em></div>
 </a>

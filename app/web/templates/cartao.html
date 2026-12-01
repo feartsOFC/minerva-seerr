@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Monte seu cartão{% endblock %}
+{% block corpo %}
+<section class="p cartao">
+  <div class="rot"><b>MONTE SEU CARTÃO</b><span>R36S · ARKOS · OS MAIS POPULARES DE CADA CONSOLE</span></div>
+  <form id="cartao-form" hx-get="/parcial/cartao" hx-target="#previa" hx-trigger="load, change" hx-indicator="#montando">
+    <label class="campo"><span>ESPAÇO LIVRE NO CARTÃO PARA JOGOS</span>
+      <select name="gb">{% for g in tams %}<option value="{{ g }}" {% if g == padrao %}selected{% endif %}>{{ g }} GB</option>{% endfor %}</select></label>
+    <div class="campo"><span>CONSOLES <small>— os ~ rodam só parte dos jogos; vêm desmarcados</small></span>
+      <div class="chips">{% for p in plats %}
+        <label class="chip escolha"><input type="checkbox" name="p" value="{{ p.id }}" {% if p.nivel == 'bom' %}checked{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}</label>
+      {% endfor %}</div>
+    </div>
+  </form>
+  <p class="aviso-r36s">Popularidade = votos da comunidade do LaunchBox (sem votos, a nota do IGDB). Os consoles se revezam, então um console grande não ocupa o cartão sozinho. CDs (PS1, Sega CD, PC Engine CD, Neo Geo CD, Saturn, Dreamcast) chegam convertidos para <code>.chd</code>; jogos de vários discos ganham um <code>.m3u</code>. Tudo chega numa pasta <code>Cartao R36S &lt;data&gt;\roms\&lt;console&gt;</code> no seu PC: copie a <code>roms</code> para o cartão. Arcade, DOS/ScummVM e PSP ficam de fora (peça pelo catálogo). <span id="montando" class="htmx-indicator">MONTANDO…</span></p>
+</section>
+<form class="p pedir" id="previa" hx-post="/r36s/cartao/pedir" hx-target="#cartao-erro" hx-disabled-elt="button"></form>
+{% endblock %}

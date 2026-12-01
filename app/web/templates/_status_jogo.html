@@ -6,7 +6,8 @@
   {% if p.status in ('na_fila','baixando','pausado','baixado','entregando','entregue') %}
   <span class="barrinha"><i style="width: {{ (p.progresso * 100)|round(1) }}%; --cor: var(--{{ 'verde' if p.status == 'entregue' else 'amarelo' }})"></i></span>
   {% endif %}
-  {% if p.destino %}<span class="so">NO PC: {{ p.destino|replace('/', '\\') }}</span>{% endif %}
+  {% if p.previsao %}<span class="so prev">CHEGA NO PC {{ p.previsao|upper }}</span>{% endif %}
+  {% if p.destino %}<span class="so">NO PC: {{ p.destino|replace('/', '\\') }}{% if p.conferido %} · <span class="conf" title="Conferido byte a byte (SHA-256)">CONFERIDO ✓</span>{% endif %}</span>{% endif %}
   {% if p.erro %}<span class="so" style="color: var(--{{ 'vermelho' if p.status == 'erro' else 'amarelo' }})">{{ p.erro }}</span>{% endif %}
   <details><summary>MAGNET ENVIADO · so={{ (p.magnet or '').split('&so=')[1].split('&')[0] if '&so=' in (p.magnet or '') else '—' }}</summary><code>{{ p.magnet }}</code></details>
 </div>

@@ -2,6 +2,25 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.7.0] — 01/12/2026
+
+### Novo
+- **Monte seu cartão (R36S)**: escolha o espaço do cartão e os consoles; o Minerva enche com os jogos mais populares
+  de cada um, revezando consoles, nas pastas do ArkOS (`roms/<console>`), CDs em `.chd` e aviso das BIOS. Conta como
+  1 pedido do dia, com teto próprio em Ajustes (padrão 64 GB).
+- **Entregar como**: CDs podem chegar em `.chd` (vários discos com `.m3u`) e jogos de Xbox 360 em **GOD** para o
+  Aurora. O servidor converte antes de copiar; se falhar, vai o `.zip`.
+- **Conferência por SHA-256** de toda cópia para o PC ("CONFERIDO ✓"); arquivo que chega diferente é apagado e
+  copiado de novo.
+- **Previsão de chegada** em Solicitações e na página do jogo ("CHEGA NO PC hoje ~23:10").
+- **Em alta lá fora**: ranking pelos votos da comunidade do LaunchBox, por aba e por console.
+- **↻ Surpreenda-me**: abre um jogo ao acaso do que está na tela.
+- **Selo "já é seu"** nos cards: NO SEU PC / PEDIDO.
+- **Busca tolerante**: números ↔ romanos, siglas ("gta", "ff7", "mgs") e acentos.
+
+### Mudou
+- A API do catálogo e as capas exigem login (antes: qualquer um na rede); `/api/saude` continua aberta.
+
 ## [0.6.2] — 01/12/2026
 
 ### Corrigido

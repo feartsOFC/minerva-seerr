@@ -3,7 +3,7 @@ import os
 import re
 import sqlite3
 
-from . import arcade, xbox360
+from . import arcade, busca, xbox360
 from .titles import analisar, chave_titulo, peso_versao
 
 ESQUEMA = """
@@ -157,7 +157,8 @@ def preparar(con: sqlite3.Connection):
         if c not in cols:
             con.execute(f"ALTER TABLE arquivos ADD COLUMN {c} {t}")
     cols_j = {r[1] for r in con.execute("PRAGMA table_info(jogos)")}
-    for c, t in (("x360", "INTEGER"), ("x360_obs", "TEXT")):  # Xbox clássico que roda no 360 (xbox360.py)
+    for c, t in (("x360", "INTEGER"), ("x360_obs", "TEXT"),  # Xbox clássico que roda no 360 (xbox360.py)
+                 ("lb_nota", "REAL"), ("lb_votos", "INTEGER"), ("lb_id", "TEXT")):  # LaunchBox (ranking "Em alta")
         if c not in cols_j:
             con.execute(f"ALTER TABLE jogos ADD COLUMN {c} {t}")
     if "plataforma_id" not in {r[1] for r in con.execute("PRAGMA table_info(colecoes)")}:
@@ -410,16 +411,21 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
            " FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
            + EXTRAS_JOIN + "WHERE j.qtd_versoes > 0 ")
     params: list = []
-    termos = [t for t in re.split(r"\s+", q.strip()) if t]
-    longos = [t for t in termos if len(t) >= 3]
-    curtos = [t for t in termos if len(t) < 3]
-    if longos:
-        sql += ("AND j.id IN (SELECT a.jogo_id FROM arquivos a WHERE a.id IN "
-                "(SELECT rowid FROM busca WHERE busca MATCH ?)) ")
-        params.append(" AND ".join('"' + t.replace('"', '""') + '"' for t in longos))
-    for t in curtos:
-        sql += "AND palavra(?, j.titulo) "
-        params.append(t)
+    grupos_q = busca.grupos(q)
+    # busca tolerante: cada termo é um grupo de alternativas (romanos, siglas, sem acento) — ver busca.py.
+    # Alternativa longa casa em qualquer parte do nome do arquivo (FTS5 trigram); curta, como palavra do título.
+    for alts in grupos_q:
+        longas = [x for x in alts if len(x) >= 3]
+        curtas = [x for x in alts if len(x) < 3]
+        conds = []
+        if longas:
+            conds.append("j.id IN (SELECT a.jogo_id FROM arquivos a WHERE a.id IN "
+                         "(SELECT rowid FROM busca WHERE busca MATCH ?))")
+            params.append(" OR ".join('"' + x.replace('"', '""') + '"' for x in longas))
+        for x in curtas:
+            conds.append("palavra(?, j.titulo)")
+            params.append(x)
+        sql += "AND (" + " OR ".join(conds) + ") "
     if plataforma_id:
         sql += "AND j.plataforma_id=? "
         params.append(plataforma_id)
@@ -434,9 +440,14 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
         params.append(xbox_so_retro)
     if not incluir_extras:
         sql += "AND j.so_extras=0 "
-    sql += {"titulo": "ORDER BY j.titulo COLLATE NOCASE ",
+    relev = ""
+    if grupos_q and ordem == "titulo":  # relevância: título que começa com o 1º termo (ou alternativa) primeiro
+        relev = "CASE WHEN " + " OR ".join("instr(lower(j.titulo), ?) = 1" for _ in grupos_q[0]) + " THEN 0 ELSE 1 END, "
+        params += grupos_q[0]
+    sql += {"titulo": f"ORDER BY {relev}j.titulo COLLATE NOCASE ",
             "nota": "ORDER BY m.nota IS NULL, m.nota DESC, j.titulo ",
-            "ano": "ORDER BY m.ano IS NULL, m.ano DESC, j.titulo "}.get(ordem, "ORDER BY j.titulo ")
+            "ano": "ORDER BY m.ano IS NULL, m.ano DESC, j.titulo ",
+            "aleatorio": "ORDER BY j.capa_fonte IS NULL, random() "}.get(ordem, "ORDER BY j.titulo ")
     sql += "LIMIT ? OFFSET ?"
     params += [limite, offset]
     return [dict(r) for r in con.execute(sql, params)]

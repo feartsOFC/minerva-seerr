@@ -19,6 +19,7 @@ import re
 import time
 import unicodedata
 
+from . import conversao
 from .catalog import catalogo
 from .indexer import store
 from .indexer.magnet import montar_magnet
@@ -85,6 +86,7 @@ PADROES = {
     "espaco_minimo_gb": 30,               # abaixo disso, pedido novo espera (sem_espaco)
     "aprovacao": False,                   # True: pedidos de usuário comum esperam o admin
     "destino_pc": "Jogos/{plataforma}",   # relativo à pasta de torrents do PC do dono
+    "cartao_max_gb": 64,                  # teto do "monte seu cartão" (R36S); conta como 1 pedido do dia
     "trackers": 10,
 }
 
@@ -95,13 +97,20 @@ class ErroPedido(ValueError):
 
 def preparar(con):
     con.executescript(ESQUEMA)
-    if "subpasta" not in {r[1] for r in con.execute("PRAGMA table_info(pedido_arquivos)")}:
+    cols_pa = {r[1] for r in con.execute("PRAGMA table_info(pedido_arquivos)")}
+    if "subpasta" not in cols_pa:
         con.execute("ALTER TABLE pedido_arquivos ADD COLUMN subpasta TEXT DEFAULT ''")
+    if "converter" not in cols_pa:  # "chd"/"god": o worker converte este arquivo antes de copiar (conversao.py)
+        con.execute("ALTER TABLE pedido_arquivos ADD COLUMN converter TEXT")
     # arquivos que o worker do host deve apagar do disco (pedido cancelado/apagado num torrent que outros ainda usam)
     con.execute("CREATE TABLE IF NOT EXISTS apagar_pendente (id INTEGER PRIMARY KEY, pedido_id INTEGER, "
                 "infohash TEXT NOT NULL, qbit_nome TEXT NOT NULL, criado_em REAL)")
     if "falha_entrega" not in {r[1] for r in con.execute("PRAGMA table_info(pedidos)")}:
         con.execute("ALTER TABLE pedidos ADD COLUMN falha_entrega REAL")  # quando a entrega no PC falhou
+    if "conferido" not in {r[1] for r in con.execute("PRAGMA table_info(pedidos)")}:
+        con.execute("ALTER TABLE pedidos ADD COLUMN conferido TEXT")  # "sha256": cópia no PC conferida byte a byte
+    if "formato" not in {r[1] for r in con.execute("PRAGMA table_info(pedidos)")}:
+        con.execute("ALTER TABLE pedidos ADD COLUMN formato TEXT DEFAULT 'original'")  # conversao.py: original/chd/god
 
 
 def pasta_windows(texto: str) -> str:
@@ -130,7 +139,7 @@ def destino_pc(con, sistema: str) -> str:
 # ------------------------------------------------------------------------------------------- criar
 
 def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None = None,
-          extras: list | tuple = ()) -> dict:
+          extras: list | tuple = (), formato: str = "original") -> dict:
     """Pedido de uma versão do jogo e/ou complementos (DLC, title updates) dele. versao_chave vazio = só
     complementos (para quem já tem o jogo). O tamanho dos complementos conta no limite por pedido."""
     a = ajustes(con)
@@ -147,6 +156,10 @@ def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None =
         raise ErroPedido("DLC/atualização não pertence a este jogo")
     if not v and not comps:
         raise ErroPedido("escolha uma versão ou pelo menos uma DLC/atualização")
+    if not v:
+        formato = "original"  # só DLC/updates: não há jogo para converter
+    if not conversao.valido(j["sistema"], formato):
+        raise ErroPedido("formato de entrega não existe para esta plataforma")
     tamanho = (v["tamanho"] if v else 0) + sum(c["tamanho"] for c in comps)
     if tamanho > a["limite_gb"] * GB:
         raise ErroPedido(f"passa do limite por pedido ({tamanho / GB:.1f} GB > {a['limite_gb']} GB) — "
@@ -169,9 +182,10 @@ def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None =
         if dup:
             raise ErroPedido(f"“{c['rotulo']}” já está no pedido #{dup[0]}")
 
-    arqs = [{**x, "subpasta": ""} for x in (catalogo.arquivos_da_versao(con, jogo_id, versao_chave) if v else [])]
+    conv = formato if formato != "original" else None
+    arqs = [{**x, "subpasta": "", "converter": conv} for x in (catalogo.arquivos_da_versao(con, jogo_id, versao_chave) if v else [])]
     pasta_jogo = pasta_windows(j["titulo"])
-    arqs += [{**c, "subpasta": f"{SUBPASTA[c['tipo']]}/{pasta_jogo}"} for c in comps]
+    arqs += [{**c, "subpasta": f"{SUBPASTA[c['tipo']]}/{pasta_jogo}", "converter": None} for c in comps]
     ndlc = sum(c["tipo"] == "dlc" for c in comps)
     nup = len(comps) - ndlc
     partes = ([f"{ndlc} DLC"] if ndlc else []) + ([f"{nup} atualização" if nup == 1 else f"{nup} atualizações"] if nup else [])
@@ -183,15 +197,63 @@ def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None =
     agora = time.time()
     cur = con.execute(
         "INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, tamanho, "
-        "status, magnet, criado_em, atualizado_em, aprovado_por) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "status, magnet, criado_em, atualizado_em, aprovado_por, formato) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (usuario["id"], jogo_id, j["titulo"], j["plataforma"], j["sistema"], versao_chave or "", rotulo, tamanho,
-         status, magnet, agora, agora, usuario["id"] if status == "aguardando_vez" else None))
+         status, magnet, agora, agora, usuario["id"] if status == "aguardando_vez" else None, formato))
     pid = cur.lastrowid
-    con.executemany("INSERT INTO pedido_arquivos(pedido_id, colecao_id, infohash, so, caminho, tamanho, subpasta) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    [(pid, x["colecao_id"], x["infohash"], x["idx"], x["caminho"], x["tamanho"], x["subpasta"])
-                     for x in arqs])
+    _gravar_arquivos(con, pid, arqs)
+    if status == "aguardando_vez":
+        entrar(con, pid, qb or cliente(con))
+    return pedido(con, pid)
+
+
+def _gravar_arquivos(con, pid: int, arqs: list):
+    con.executemany("INSERT OR IGNORE INTO pedido_arquivos(pedido_id, colecao_id, infohash, so, caminho, tamanho, subpasta, "
+                    "converter) VALUES(?,?,?,?,?,?,?,?)",
+                    [(pid, x["colecao_id"], x["infohash"], x["idx"], x["caminho"], x["tamanho"], x["subpasta"],
+                      x.get("converter")) for x in arqs])
     con.commit()
+
+
+def criar_cartao(con, usuario: dict, jogo_ids: list, qb: Qbit | None = None) -> dict:
+    """Monte seu cartão (R36S): um pedido com a versão principal de vários jogos, cada um na pasta do ArkOS
+    (Cartao R36S <data>/roms/<pasta>/). CDs viram .chd no worker. Conta como 1 pedido do dia; o teto é
+    `cartao_max_gb` (não o limite por pedido)."""
+    from .catalog import cartao, r36s
+    a = ajustes(con)
+    ids = list(dict.fromkeys(int(i) for i in jogo_ids))
+    if not ids:
+        raise ErroPedido("escolha pelo menos um jogo")
+    if usuario["papel"] != "admin":
+        (hoje,) = con.execute("SELECT COUNT(*) FROM pedidos WHERE usuario_id=? AND criado_em>? AND status!='cancelado'",
+                              (usuario["id"], time.time() - 86400)).fetchone()
+        if hoje >= a["pedidos_por_dia"]:
+            raise ErroPedido(f"limite de {a['pedidos_por_dia']} pedidos em 24 h")
+    raiz = time.strftime("Cartao R36S %d-%m-%Y")
+    arqs, consoles = [], set()
+    for jid in ids:
+        j = catalogo.jogo(con, jid)
+        info = r36s.info(j["sistema"]) if j else None
+        if not j or not info or not cartao.aceita(j["sistema"]) or not j.get("principal"):
+            raise ErroPedido(f"jogo #{jid} não pode ir no cartão do R36S")
+        conv = "chd" if conversao.valido(j["sistema"], "chd") else None
+        consoles.add(j["sistema"])
+        arqs += [{**x, "subpasta": f"{raiz}/roms/{info['pasta']}", "converter": conv}
+                 for x in catalogo.arquivos_da_versao(con, jid, j["principal"])]
+    tamanho = sum(x["tamanho"] for x in {(x["infohash"], x["idx"]): x for x in arqs}.values())
+    if tamanho > a["cartao_max_gb"] * GB:
+        raise ErroPedido(f"passa do teto do cartão ({tamanho / GB:.1f} GB > {a['cartao_max_gb']} GB)")
+    magnet = store.magnet_de(store.arquivo(con, arqs[0]["colecao_id"], arqs[0]["idx"]), a["trackers"])
+    status = "aguardando_aprovacao" if a["aprovacao"] and usuario["papel"] != "admin" else "aguardando_vez"
+    agora = time.time()
+    cur = con.execute(
+        "INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, tamanho, "
+        "status, magnet, criado_em, atualizado_em, aprovado_por, formato) VALUES(?,0,?,?,?,?,?,?,?,?,?,?,?,'cartao')",
+        (usuario["id"], f"Cartão R36S · {len(ids)} jogos", "R36S", "R36S", f"cartao-{int(agora)}",
+         f"{len(ids)} jogos · {len(consoles)} consoles", tamanho, status, magnet, agora, agora,
+         usuario["id"] if status == "aguardando_vez" else None))
+    pid = cur.lastrowid
+    _gravar_arquivos(con, pid, arqs)
     if status == "aguardando_vez":
         entrar(con, pid, qb or cliente(con))
     return pedido(con, pid)
@@ -491,6 +553,9 @@ def _atualizar(con, qb: Qbit, resumo: dict):
         else:
             novo = "na_fila"
         extra = {"progresso": round(prog, 4), "velocidade": vel}
+        if novo == "baixando" and vel > 0:  # média móvel para a previsão de chegada (previsao.py)
+            velho = store.ajuste(con, "vel_media", None)
+            store.definir_ajuste(con, "vel_media", vel if not velho else 0.8 * velho + 0.2 * vel)
         if novo == "baixado":
             extra["baixado_em"] = time.time()
         _marcar(con, pid, novo, "erro no qBittorrent (arquivos sumiram?)" if novo == "erro" else None, **extra)
@@ -513,7 +578,7 @@ def pedido(con, pid: int) -> dict | None:
 
 def listar(con, usuario_id: int | None = None, limite: int = 100):
     sql = ("SELECT p.id, p.jogo_id, p.titulo, p.plataforma, p.versao_rotulo, p.tamanho, p.status, p.progresso, "
-           "p.velocidade, p.erro, p.destino, p.criado_em, p.entregue_em, u.nome AS usuario "
+           "p.velocidade, p.erro, p.destino, p.criado_em, p.entregue_em, p.conferido, p.formato, u.nome AS usuario "
            "FROM pedidos p JOIN usuarios u ON u.id=p.usuario_id ")
     params: list = []
     if usuario_id:
@@ -525,7 +590,7 @@ def listar(con, usuario_id: int | None = None, limite: int = 100):
 
 def do_jogo(con, jogo_id: int, usuario_id: int):
     return [dict(r) for r in con.execute(
-        "SELECT id, versao_chave, versao_rotulo, status, progresso, erro, magnet, destino FROM pedidos "
+        "SELECT id, versao_chave, versao_rotulo, status, progresso, erro, magnet, destino, conferido FROM pedidos "
         "WHERE jogo_id=? AND usuario_id=? ORDER BY id DESC", (jogo_id, usuario_id))]
 
 
@@ -544,15 +609,16 @@ def entregas_pendentes(con) -> list:
         p = pedido(con, pid)
         saida.append({"id": pid, "usuario": p["usuario"], "pc": p["pc"], "titulo": p["titulo"],
                       "plataforma": p["plataforma"], "versao": p["versao_rotulo"], "tamanho": p["tamanho"],
-                      "destino_relativo": destino_pc(con, p["sistema"]),
+                      "destino_relativo": destino_pc(con, p["sistema"]), "formato": p.get("formato") or "original",
                       "arquivos": [{"infohash": f["infohash"], "qbit_nome": f["qbit_nome"], "tamanho": f["tamanho"],
-                                    "nome": f["caminho"].rsplit("/", 1)[-1], "subpasta": f.get("subpasta") or ""}
+                                    "nome": f["caminho"].rsplit("/", 1)[-1], "subpasta": f.get("subpasta") or "",
+                                    "converter": f.get("converter")}
                                    for f in p["arquivos"]]})
     return saida
 
 
 def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: str | None, qb: Qbit,
-                    falhou: bool = False) -> dict:
+                    falhou: bool = False, conferido: str | None = None) -> dict:
     """falhou=True: a cópia para o PC não deu certo (o pedido volta para 'baixado') → trava a fila do dono."""
     if status not in ("entregando", "entregue", "erro", "baixado"):
         raise ErroPedido("status inválido")
@@ -566,6 +632,8 @@ def relatar_entrega(con, pid: int, status: str, mensagem: str | None, destino: s
         extra["entregue_em"] = time.time()
         extra["progresso"] = 1
         extra["falha_entrega"] = None
+        if conferido in ("sha256",):
+            extra["conferido"] = conferido
     elif falhou:
         extra["falha_entrega"] = time.time()
     _marcar(con, pid, status, mensagem if status in ("erro", "baixado") else None, **extra)  # baixado+msg = aguardando
