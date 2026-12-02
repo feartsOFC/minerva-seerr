@@ -25,7 +25,9 @@ from . import launchbox, libretro
 log = logging.getLogger("minerva.capas")
 REPETIR_FALHA = 7 * 86400
 REPETIR_META = 30 * 86400
-FONTES = ("libretro", "launchbox", "igdb")  # ordem de preferência entre casamentos de mesma certeza
+FONTES = ("libretro", "launchbox", "igdb", "launchbox_alt")  # ordem entre casamentos de mesma certeza
+# launchbox_alt = arte com cara de capa (caixa de fã/reconstruída/3D, panfleto, cartucho, disco) do LaunchBox: só
+# entra em jogo sem nenhuma outra capa, nem incerta
 EXTRAS = ("lombada", "disco", "cartucho")   # vêm só do LaunchBox
 _travas: dict = {}
 _travas_lock = threading.Lock()
@@ -63,6 +65,8 @@ def cliente_igdb(con):
 
 def posto(fonte: str, incerta) -> int:
     """1 = melhor. Certeza primeiro, depois a fonte."""
+    if fonte == "launchbox_alt":
+        return 50 + bool(incerta)
     return FONTES.index(fonte) + 1 + 3 * bool(incerta) if fonte in FONTES else 99
 
 
@@ -81,7 +85,7 @@ def escolher(con, ids=None) -> int:
     a = ajustes(con)
     # libretro/LaunchBox desligados saem da escolha; o botão do IGDB é sobre usar a API (fichas), então as capas
     # que ele já achou continuam valendo
-    ligadas = [f for f in FONTES if f == "igdb" or a[f]]
+    ligadas = [f for f in FONTES if f == "igdb" or a[f.removesuffix("_alt")]]
     cand: dict = {}
     sql = "SELECT jogo_id, fonte, ref, incerta FROM capas_candidatas"
     atuais = "SELECT id, capa_fonte, capa_ref, capa_incerta FROM jogos"
@@ -168,11 +172,13 @@ def casar_launchbox(con, plataforma_id: int | None = None, baixar=None, escolher
                         (pop[0] if pop else None, pop[1] if pop else None, r[0] if r and not r[1] else None, jid))
             if not r:
                 propor(con, jid, "launchbox", None)
+                propor(con, jid, "launchbox_alt", None)
                 con.execute("DELETE FROM capas_extras WHERE jogo_id=?", (jid,))
                 total["sem"] += 1
                 continue
             frente, lombada, disco, cartucho = ind["imagens"][r[0]]
             propor(con, jid, "launchbox", frente, r[1])
+            propor(con, jid, "launchbox_alt", None if frente else ind.get("alt", {}).get(r[0]), r[1])
             con.execute("INSERT INTO capas_extras(jogo_id, lombada, disco, cartucho, incerta) VALUES(?,?,?,?,?) "
                         "ON CONFLICT(jogo_id) DO UPDATE SET lombada=excluded.lombada, disco=excluded.disco, "
                         "cartucho=excluded.cartucho, incerta=excluded.incerta",
@@ -279,7 +285,7 @@ def _salvar(arq: str, dados: bytes):
 def _url(fonte: str, ref: str, repo: str) -> str:
     if fonte == "libretro":
         return libretro.url_capa(repo, ref)
-    if fonte == "launchbox":
+    if fonte in ("launchbox", "launchbox_alt"):
         return launchbox.url_capa(ref)
     return igdb_mod.url_capa(ref)
 
@@ -337,7 +343,7 @@ def obter_extra(con, jogo_id: int, tipo: str, baixar=libretro._get) -> str | Non
             return ja[0]
         r = con.execute(f"SELECT x.{tipo}, x.incerta, j.capa_fonte FROM capas_extras x JOIN jogos j ON j.id=x.jogo_id "
                         "WHERE x.jogo_id=?", (jogo_id,)).fetchone()
-        if not r or not r[0] or (r[1] and r[2] != "launchbox"):
+        if not r or not r[0] or (r[1] and r[2] not in ("launchbox", "launchbox_alt")):
             return None
         try:
             dados, ext = reduzir_extra(baixar(launchbox.url_capa(r[0])), LADO_EXTRA[tipo])

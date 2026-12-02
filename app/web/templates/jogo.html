@@ -5,7 +5,7 @@
 <section class="jogo">
   <div class="p">
     {% call caixa(j, grande=True) %}<span class="selo">{{ j.curto }}</span>{% endcall %}
-    <p class="fonte" style="margin:8px 0 0">CAPA: {{ (j.capa_fonte or 'sem capa')|upper }}{% if j.capa_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}{% set f = forma(j.curto) %}{% if (f.midia == 'gira' and (j.tem_disco or j.capa_fonte)) or (f.midia == 'sobe' and (j.tem_disco or j.tem_cartucho)) %}<span class="dica-midia"> · TOQUE NA CAIXA: {{ 'DISCO' if f.midia == 'gira' or j.tem_disco else 'CARTUCHO' }}</span>{% endif %}</p>
+    <p class="fonte" style="margin:8px 0 0">CAPA: {{ (j.capa_fonte or 'sem capa')|replace('launchbox_alt', 'launchbox · arte alternativa')|upper }}{% if j.capa_incerta %} · <span class="aviso">CASAMENTO INCERTO</span>{% endif %}{% set f = forma(j.curto) %}{% if (f.midia == 'gira' and (j.tem_disco or j.capa_fonte)) or (f.midia == 'sobe' and (j.tem_disco or j.tem_cartucho)) %}<span class="dica-midia"> · TOQUE NA CAIXA: {{ 'DISCO' if f.midia == 'gira' or j.tem_disco else 'CARTUCHO' }}</span>{% endif %}</p>
   </div>
   <div class="p">
     <div class="rot"><b>{{ j.plataforma }}</b><a href="/?plataforma={{ j.plataforma_id }}">← CATÁLOGO</a></div>

@@ -2,6 +2,14 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.10.0] — 01/12/2026
+
+### Novo
+- Mais capas: jogo sem nenhuma capa passa a usar a melhor arte com cara de capa do LaunchBox — caixa reconstruída
+  ou feita por fãs, caixa 3D, panfleto, cartucho ou disco (~1.580 jogos, sobretudo DOS, Arcade e NES). Só entra
+  quando não há capa de nenhuma fonte, nem incerta; a página do jogo mostra "LAUNCHBOX · ARTE ALTERNATIVA".
+  Telas de título/prints não são usadas.
+
 ## [0.9.2] — 01/12/2026
 
 ### Corrigido

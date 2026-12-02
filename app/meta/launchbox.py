@@ -91,12 +91,17 @@ def chave(titulo: str) -> str:
 
 
 TIPOS = ("Box - Front", "Box - Spine", "Disc", "Cart - Front")  # → frente, lombada, disco, cartucho
+# Sem "Box - Front": a melhor arte com cara de capa, nesta ordem (fonte "launchbox_alt", última opção da escolha).
+# Telas de título/prints ficam de fora (decisão do usuário, 01/12/2026).
+ALTERNATIVAS = ("Box - Front - Reconstructed", "Fanart - Box - Front", "Box - 3D", "Advertisement Flyer - Front",
+                "Cart - Front", "Fanart - Cart - Front", "Disc", "Fanart - Disc")
 
 
 def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
     """Lê o Metadata.xml de dentro do zip (sem extrair).
     → {"chaves": {plataforma: {chave: id}}, "imagens": {id: [frente, lombada, disco, cartucho]},
-       "pop": {id: [nota da comunidade 0–5, votos]}}; só jogos com frente."""
+       "alt": {id: arte alternativa}, "pop": {id: [nota da comunidade 0–5, votos]}}; jogo sem frente só entra com
+       arte alternativa (frente = None)."""
     jogo, nomes, imgs, pop = {}, {}, {}, {}
     with zipfile.ZipFile(arquivo_zip) as z, z.open("Metadata.xml") as f:
         for _, el in ET.iterparse(f):
@@ -121,7 +126,7 @@ def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
                 el.clear()
             elif tag == "GameImage":
                 i, t = el.findtext("DatabaseID"), el.findtext("Type")
-                if i in jogo and t in TIPOS:
+                if i in jogo and (t in TIPOS or t in ALTERNATIVAS):
                     r = el.findtext("Region")
                     peso = REGIOES.index(r) if r in REGIOES else len(REGIOES)
                     atual = imgs.setdefault(i, {}).get(t)
@@ -131,15 +136,22 @@ def montar_indice(arquivo_zip: str, plats: set[str]) -> dict:
             elif tag in ("Emulator", "EmulatorPlatform", "Platform") and len(el):  # blocos do fim; Platform
                 el.clear()                                                     # dentro de Game não tem filhos
     imagens = {i: [v.get(t, (0, None))[1] for t in TIPOS] for i, v in imgs.items() if "Box - Front" in v}
+    alt = {}
+    for i, v in imgs.items():
+        if i not in imagens:
+            t = next((t for t in ALTERNATIVAS if t in v), None)
+            if t:
+                alt[i] = v[t][1]
+                imagens[i] = [None] + [v.get(x, (0, None))[1] for x in TIPOS[1:]]
     chaves: dict = {}
-    # melhor região da frente primeiro: se dois jogos dão a mesma chave, fica o de capa mais "nossa"
-    for i in sorted(imagens, key=lambda i: imgs[i]["Box - Front"][0]):
+    # com capa de verdade primeiro, depois melhor região da frente: se dois jogos dão a mesma chave, fica esse
+    for i in sorted(imagens, key=lambda i: (i in alt, imgs[i].get("Box - Front", (9,))[0])):
         por_chave = chaves.setdefault(jogo[i], {})
         for n in nomes[i]:
             k = chave(n)
             if k:
                 por_chave.setdefault(k, i)
-    return {"chaves": chaves, "imagens": imagens, "pop": {i: v for i, v in pop.items() if i in imagens}}
+    return {"chaves": chaves, "imagens": imagens, "alt": alt, "pop": {i: v for i, v in pop.items() if i in imagens}}
 
 
 def _baixar(url: str, destino: str):
@@ -157,7 +169,7 @@ def indice(pasta_cache: str, baixar=_baixar) -> dict:
     if os.path.exists(arq) and time.time() - os.path.getmtime(arq) < VALIDADE:
         with open(arq, encoding="utf-8") as f:
             ind = json.load(f)
-        if "pop" not in ind:  # cache de antes do ranking (01/12/2026): refaz já
+        if "pop" not in ind or "alt" not in ind:  # cache de antes do ranking / da arte alternativa: refaz já
             ind = None
     if ind is None:
         zipado = os.path.join(pasta_cache, "launchbox-Metadata.zip")

@@ -20,6 +20,8 @@ XML = """<?xml version="1.0" standalone="yes"?>
   <Game><Name>Halo 3</Name><DatabaseID>5</DatabaseID><Platform>Windows</Platform></Game>
   <Game><Name>Sem Imagem</Name><DatabaseID>6</DatabaseID><Platform>Microsoft Xbox 360</Platform></Game>
   <Game><Name>Dead or Alive Xtreme 2</Name><DatabaseID>7</DatabaseID><Platform>Microsoft Xbox 360</Platform></Game>
+  <Game><Name>So Fanart</Name><DatabaseID>8</DatabaseID><Platform>Microsoft Xbox 360</Platform></Game>
+  <Game><Name>So Print</Name><DatabaseID>9</DatabaseID><Platform>Microsoft Xbox 360</Platform></Game>
   <GameAlternateName><AlternateName>DOAX2</AlternateName><DatabaseID>7</DatabaseID></GameAlternateName>
   <GameImage><DatabaseID>1</DatabaseID><FileName>fh-jp.jpg</FileName><Type>Box - Front</Type><Region>Japan</Region></GameImage>
   <GameImage><DatabaseID>1</DatabaseID><FileName>fh-na.jpg</FileName><Type>Box - Front</Type><Region>North America</Region></GameImage>
@@ -33,6 +35,9 @@ XML = """<?xml version="1.0" standalone="yes"?>
   <GameImage><DatabaseID>5</DatabaseID><FileName>halo3-pc.png</FileName><Type>Box - Front</Type></GameImage>
   <GameImage><DatabaseID>6</DatabaseID><FileName>so-disco.png</FileName><Type>Disc</Type></GameImage>
   <GameImage><DatabaseID>7</DatabaseID><FileName>doax2.jpg</FileName><Type>Box - Front</Type></GameImage>
+  <GameImage><DatabaseID>8</DatabaseID><FileName>flyer.jpg</FileName><Type>Advertisement Flyer - Front</Type></GameImage>
+  <GameImage><DatabaseID>8</DatabaseID><FileName>fan.jpg</FileName><Type>Fanart - Box - Front</Type></GameImage>
+  <GameImage><DatabaseID>9</DatabaseID><FileName>titulo.png</FileName><Type>Screenshot - Game Title</Type></GameImage>
 </LaunchBox>"""
 
 
@@ -55,7 +60,9 @@ class TestIndice(unittest.TestCase):
         x360 = self.ind["chaves"]["Microsoft Xbox 360"]
         self.assertEqual(self.ind["imagens"][x360["forza horizon"]], ["fh-na.jpg", "fh-lombada.jpg", "fh-disco.png", None])
         self.assertNotIn("Windows", self.ind["chaves"])
-        self.assertNotIn("sem imagem", x360)  # sem frente não entra (nem pelo disco)
+        self.assertEqual(self.ind["alt"], {"6": "so-disco.png", "8": "fan.jpg"})  # sem frente: arte alternativa
+        self.assertIsNone(self.ind["imagens"]["6"][0])
+        self.assertNotIn("9", self.ind["imagens"])                 # só print: não entra
         self.assertEqual(x360["doax2"], "7")  # nome alternativo
         self.assertEqual(self.ind["pop"], {"1": [4.25, 321]})  # votos da comunidade (ranking "Em alta lá fora")
 
@@ -112,6 +119,26 @@ class TestEscolha(unittest.TestCase):
         store.definir_ajuste(self.con, "capas_launchbox", False)  # fonte desligada sai da escolha
         capas.escolher(self.con)
         self.assertEqual(self.capa(1), ("igdb", "co1", 0))
+
+    def test_arte_alternativa_so_sem_nenhuma_outra(self):
+        self.assertGreater(capas.posto("launchbox_alt", 0), capas.posto("igdb", 1))   # perde até de capa incerta
+        capas.propor(self.con, 1, "launchbox_alt", "fan.jpg", False)
+        capas.escolher(self.con)
+        self.assertEqual(self.capa(1), ("launchbox_alt", "fan.jpg", 0))                 # sem nada: entra
+        capas.propor(self.con, 1, "igdb", "co1", True)
+        capas.escolher(self.con)
+        self.assertEqual(self.capa(1), ("igdb", "co1", 1))
+        store.definir_ajuste(self.con, "capas_launchbox", False)                      # segue o botão do LaunchBox
+        capas.propor(self.con, 1, "igdb", None)
+        capas.escolher(self.con)
+        self.assertEqual(self.capa(1), (None, None, 0))
+
+    def test_casamento_usa_arte_alternativa(self):
+        self.con.execute("UPDATE jogos SET titulo='So Fanart', chave='so fanart' WHERE id=3")
+        capas.casar_launchbox(self.con, baixar=self.baixar_zip)
+        self.assertEqual(self.capa(3), ("launchbox_alt", "fan.jpg", 0))
+        self.assertEqual(self.capa(1), ("launchbox", "fh-na.jpg", 0))                   # capa de verdade não muda
+        self.assertEqual(capas._url("launchbox_alt", "fan.jpg", ""), launchbox.url_capa("fan.jpg"))
 
     def test_migracao_das_capas_antigas(self):
         con = store.conectar(":memory:")

@@ -141,7 +141,7 @@ QUALIFICADORES = re.compile(r"^(Non-Redump|Unofficial|Source Code|RA|Private)\s*
 
 
 # Caixa 3D: o card só pede lombada/disco/cartucho que existem (e que são do mesmo jogo da capa).
-_EXTRA = "CASE WHEN x.incerta=0 OR j.capa_fonte='launchbox' THEN x.{t} IS NOT NULL ELSE 0 END AS tem_{t}"
+_EXTRA = "CASE WHEN x.incerta=0 OR j.capa_fonte IN ('launchbox','launchbox_alt') THEN x.{t} IS NOT NULL ELSE 0 END AS tem_{t}"
 EXTRAS_SQL = ", ".join(_EXTRA.format(t=t) for t in ("lombada", "disco", "cartucho"))
 EXTRAS_JOIN = " LEFT JOIN capas_extras x ON x.jogo_id=j.id "
 

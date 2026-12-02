@@ -111,7 +111,9 @@ uma coleção muda.
   `python -m app.meta.capas launchbox`, ~1,5 min). Chave igual ou sem espaços = certo; difflib ≥ 0,9 com a trava
   de números = incerto (só para quem não tem casamento certo de outra fonte).
 - **Escolha da capa** (`capas.escolher`): cada fonte grava uma candidata em `capas_candidatas`; a melhor vai para
-  `jogos.capa_*`. Ordem: libretro certo → LaunchBox certo → IGDB certo → os três incertos, nessa ordem. O
+  `jogos.capa_*`. Ordem: libretro certo → LaunchBox certo → IGDB certo → os três incertos, nessa ordem → por
+  último `launchbox_alt` (arte alternativa do LaunchBox para jogo sem `Box - Front`: `ALTERNATIVAS` em
+  `meta/launchbox.py`, prints de fora; v0.10.0), que só entra em jogo sem nenhuma outra candidata. O
   libretro casa pelo nome exato do arquivo (região e revisão certas); o LaunchBox tem o scan na proporção real e
   os extras da caixa 3D; o IGDB padroniza tudo em 3:4 (deforma caixa de SNES/PS1) e fica para os modernos. Se a
   imagem escolhida falha no download, a candidata cai e a próxima assume. Libretro/LaunchBox desligados nos

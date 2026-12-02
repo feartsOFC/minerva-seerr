@@ -26,6 +26,7 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
   cartucho sobe. Sem arte do disco, a própria capa vira o disco.
 - **Capas de três fontes**, escolhidas por certeza: libretro-thumbnails (nome exato do arquivo), LaunchBox Games
   DB (scan em alta, com lombada, disco e cartucho) e IGDB. Casamento certo vence aproximado, de qualquer fonte.
+  Jogo sem nenhuma capa usa a arte alternativa do LaunchBox (caixa de fã/reconstruída/3D, panfleto, cartucho, disco).
 - **Página do jogo**: caixa, sinopse, ano, nota e gênero (IGDB), versões agrupadas e, no
   Xbox 360, um interruptor por DLC e por title update. O total é conferido contra o limite enquanto você escolhe.
 - **Solicitações**: progresso ao vivo, previsão de chegada ("CHEGA NO PC hoje ~23:10", pela velocidade, pela fila
