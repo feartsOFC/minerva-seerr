@@ -35,6 +35,31 @@ class TestIGDB(unittest.TestCase):
         d = IGDB.resumir(g)
         self.assertEqual((d["ano"], d["nota"], d["generos"], d["capa"]), (2007, 8.5, "Music", "co1abc"))
 
+    def test_capa_generica_do_igdb_e_ignorada(self):
+        from app.meta import igdb
+        g = {"id": 1, "name": "15 Move Hole Puzzle", "cover": {"image_id": "co1lwh"}}
+        self.assertIsNone(igdb.IGDB.resumir(g)["capa"])
+        self.assertEqual(igdb.IGDB.resumir(dict(g, cover={"image_id": "coabc"}))["capa"], "coabc")
+
+    def test_capa_generica_ja_gravada_some_ao_abrir(self):
+        import os, tempfile
+        from app.indexer import store
+        with tempfile.TemporaryDirectory() as d:
+            con = store.conectar(os.path.join(d, "m.db"))
+            con.execute("INSERT INTO plataformas(id, nome, curto, sistema) VALUES(1, 'DOS', 'DOS', 'eXo - DOS')")
+            con.execute("INSERT INTO jogos(id, plataforma_id, chave, titulo, capa_fonte, capa_ref) "
+                        "VALUES(1, 1, 'x', 'X', 'igdb', 'co1lwh'), (2, 1, 'y', 'Y', 'igdb', 'coabc')")
+            con.commit()
+            con.close()
+            con = store.conectar(os.path.join(d, "m.db"))
+            self.assertEqual([tuple(r) for r in con.execute("SELECT capa_fonte, capa_ref FROM jogos ORDER BY id")],
+                             [(None, None), ("igdb", "coabc")])
+            store.conectar(os.path.join(d, "m.db")).close()          # sem capa falsa: abrir não grava nada
+            outra = store.conectar(os.path.join(d, "m.db"))
+            self.assertEqual(outra.total_changes, 0)
+            outra.close()
+            con.close()
+
     def test_token_reaproveitado_e_renovado_em_401(self):
         f = Falso()
         cli = IGDB("id", "segredo", http=f)

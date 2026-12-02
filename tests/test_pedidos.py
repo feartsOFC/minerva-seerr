@@ -125,6 +125,24 @@ class TestPedidos(unittest.TestCase):
         self.assertIn("&so=3", p["magnet"])
         self.assertEqual(self.qb.log[0], ("add", "minerva", "minerva"))
 
+    def test_envio_duplicado_nao_vira_erro(self):
+        # a página e o laço de sincronização mandavam o mesmo pedido juntos; o 2º envio não pode fazer nada
+        p = self._pedir(self.bruno, "Halo 3", "Brazil")
+        self.assertEqual(p["status"], "na_fila")
+        pedidos.enviar(self.con, p["id"], self.qb)
+        self.assertEqual(sum(1 for x in self.qb.log if x[0] == "add"), 1)
+        self.assertEqual(pedidos.pedido(self.con, p["id"])["status"], "na_fila")
+
+    def test_fails_com_torrent_ja_no_qbit_segue_e_zera_o_resto(self):
+        original = self.qb.adicionar_torrent
+        def add_lento(*a, **k):          # o qBit põe o torrent mas responde "Fails."
+            original(*a, **k)
+            raise pedidos.ErroQbit("qBittorrent recusou o torrent: b'Fails.'")
+        self.qb.adicionar_torrent = add_lento
+        p = self._pedir(self.bruno, "Halo 3", "Brazil")
+        self.assertEqual(p["status"], "na_fila")
+        self.assertEqual(self.qb.ligados(), ["Halo 3 (Brazil).zip"])   # o resto da coleção continua desligado
+
     def test_segundo_pedido_mesmo_torrent_so_liga_mais_um(self):
         self._pedir(self.bruno, "Halo 3", "Brazil")
         self._pedir(self.lucas, "Forza Motorsport 3", "USA")          # 2 discos

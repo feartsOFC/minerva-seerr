@@ -104,7 +104,11 @@ class IGDB:
         return {"externo_id": str(g["id"]), "nome_fonte": g.get("name"), "sinopse": g.get("summary"),
                 "generos": ", ".join(x["name"] for x in g.get("genres", []) if "name" in x) or None,
                 "ano": ano, "nota": round(nota / 10, 1) if nota else None,
-                "capa": (g.get("cover") or {}).get("image_id")}
+                "capa": capa if (capa := (g.get("cover") or {}).get("image_id")) not in FALSAS else None}
+
+
+# Imagens genéricas que a comunidade do IGDB sobe no lugar da capa ("!" cinza no fundo preto): tratadas como sem capa.
+FALSAS = {"co1lwh"}
 
 
 def url_capa(image_id: str) -> str:

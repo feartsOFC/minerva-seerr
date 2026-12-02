@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import unicodedata
 
@@ -355,7 +356,21 @@ def _espaco_ok(con, qb: Qbit, tamanho: int) -> bool:
     return livre - reservado - tamanho >= ajustes(con)["espaco_minimo_gb"] * GB
 
 
+_trava_envio = threading.Lock()
+
+
 def enviar(con, pid: int, qb: Qbit):
+    """Um envio por vez: a página (pedido novo) e o laço de sincronização podiam mandar o MESMO pedido juntos — o
+    segundo tentava adicionar um torrent que o primeiro acabara de pôr e o qBit respondia "Fails." (pedido em erro).
+    Dentro da trava, confere de novo se o pedido ainda espera envio."""
+    with _trava_envio:
+        r = con.execute("SELECT status FROM pedidos WHERE id=?", (pid,)).fetchone()
+        if not r or r[0] not in ESPERANDO_VAGA:
+            return
+        _enviar(con, pid, qb)
+
+
+def _enviar(con, pid: int, qb: Qbit):
     """Põe os arquivos do pedido no qBit: torrent da coleção entra PARADO, todos os arquivos com prioridade 0,
     liga só os pedidos e inicia. Se o torrent já existe (outro pedido da mesma coleção), só liga os arquivos."""
     p = pedido(con, pid)
@@ -375,8 +390,14 @@ def enviar(con, pid: int, qb: Qbit):
                 with open(local, "rb") as fh:
                     conteudo = fh.read()
                 qb.criar_categoria(a["qbit_categoria"])
-                qb.adicionar_torrent(conteudo, os.path.basename(local), a["qbit_categoria"], "minerva",
-                                     a["qbit_pasta"] or None)
+                try:
+                    qb.adicionar_torrent(conteudo, os.path.basename(local), a["qbit_categoria"], "minerva",
+                                         a["qbit_pasta"] or None)
+                except ErroQbit:
+                    # "Fails." mas o torrent está lá: entrou mesmo assim (qBit lento). Continua como novo — zera
+                    # todos os arquivos antes de ligar os do pedido (senão a coleção inteira baixaria)
+                    if qb.torrent(infohash) is None:
+                        raise
                 qb.esperar_torrent(infohash)
             lista = qb.arquivos(infohash)
             if novo:

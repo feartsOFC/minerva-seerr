@@ -307,6 +307,20 @@ def _lista_ps(rels):
     return "@(" + ",".join("'" + x.replace("'", "''") + "'" for x in rels) + ")"
 
 
+def _lotes(rels, limite=1500):
+    """Caminhos em lotes curtos: o comando vai em -EncodedCommand (UTF-16 em Base64, ~2,7× maior) e o Windows corta
+    a linha de comando em ~8 mil caracteres ("Linha de comando muito longa" com as dezenas de arquivos de um GOD)."""
+    lote, tam = [], 0
+    for x in rels:
+        if lote and tam + len(x) + 3 > limite:
+            yield lote
+            lote, tam = [], 0
+        lote.append(x)
+        tam += len(x) + 3
+    if lote:
+        yield lote
+
+
 def copiar_arvore(pc, raiz, destino):
     """Copia a árvore `raiz` (saída da conversão) para `destino` no PC; confere tamanho e SHA-256 de cada arquivo."""
     rels = _relativos(raiz)
@@ -314,11 +328,14 @@ def copiar_arvore(pc, raiz, destino):
     alvo = destino.replace("'", "''")
 
     def remotos():
-        r = base.ps(pc, f"[IO.Directory]::CreateDirectory('{alvo}') | Out-Null; {_lista_ps(rels)} | % {{ "
-                        f"$f = Join-Path '{alvo}' $_; if (Test-Path -LiteralPath $f) {{ $_ + '|' + (Get-Item -LiteralPath $f).Length }} }}")
-        if r.returncode:
-            raise RuntimeError(r.stderr.strip()[-200:])
-        return {l.rsplit("|", 1)[0]: int(l.rsplit("|", 1)[1]) for l in r.stdout.splitlines() if "|" in l}
+        achados = {}
+        for lote in _lotes(rels):
+            r = base.ps(pc, f"[IO.Directory]::CreateDirectory('{alvo}') | Out-Null; {_lista_ps(lote)} | % {{ "
+                            f"$f = Join-Path '{alvo}' $_; if (Test-Path -LiteralPath $f) {{ $_ + '|' + (Get-Item -LiteralPath $f).Length }} }}")
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip()[-200:])
+            achados.update({l.rsplit("|", 1)[0]: int(l.rsplit("|", 1)[1]) for l in r.stdout.splitlines() if "|" in l})
+        return achados
 
     for _ in range(3):
         if all(remotos().get(x) == t for x, t in tamanhos.items()):
@@ -338,12 +355,15 @@ def copiar_arvore(pc, raiz, destino):
     for x in rels:
         r = subprocess.run(base.leitor_tar(["sha256sum", os.path.join(raiz, x)], "minerva"), capture_output=True, text=True)
         locais[x] = r.stdout.split()[0].lower() if r.returncode == 0 else ""
-    r = _ps_longo(pc, f"{_lista_ps(rels)} | % {{ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path '{alvo}' $_)).Hash "
-                      f"+ '|' + $_ }}", timeout=max(900, sum(tamanhos.values()) / 20e6))
-    remoto = {l.split("|", 1)[1]: l.split("|", 1)[0].lower() for l in r.stdout.splitlines() if "|" in l}
+    remoto = {}
+    for lote in _lotes(rels):
+        r = _ps_longo(pc, f"{_lista_ps(lote)} | % {{ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path '{alvo}' $_)).Hash "
+                          f"+ '|' + $_ }}", timeout=max(900, sum(tamanhos[x] for x in lote) / 20e6))
+        remoto.update({l.split("|", 1)[1]: l.split("|", 1)[0].lower() for l in r.stdout.splitlines() if "|" in l})
     ruins = [x for x in rels if not locais[x] or remoto.get(x) != locais[x]]
     if ruins:
-        base.ps(pc, f"{_lista_ps(ruins)} | % {{ Remove-Item -LiteralPath (Join-Path '{alvo}' $_) -Force -ErrorAction SilentlyContinue }}")
+        for lote in _lotes(ruins):
+            base.ps(pc, f"{_lista_ps(lote)} | % {{ Remove-Item -LiteralPath (Join-Path '{alvo}' $_) -Force -ErrorAction SilentlyContinue }}")
         raise RuntimeError(f"{len(ruins)} arquivo(s) convertidos chegaram diferentes no PC (SHA-256) — apagados, copio de novo")
     return len(rels)
 

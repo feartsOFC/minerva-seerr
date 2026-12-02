@@ -7,7 +7,7 @@ import unittest
 
 AQUI = os.path.dirname(__file__)
 WORKER = os.path.join(AQUI, "..", "worker", "minerva_entrega.py")   # o worker roda no host; a imagem não o leva
-NOMES = {"XDVDFS", "XDVDFS_INICIOS", "SETOR", "extrair_xiso"}
+NOMES = {"XDVDFS", "XDVDFS_INICIOS", "SETOR", "extrair_xiso", "_lotes", "_lista_ps"}
 
 
 def _carregar():
@@ -18,10 +18,11 @@ def _carregar():
            or (isinstance(n, ast.Assign) and any(getattr(t, "id", None) in NOMES for t in n.targets))]
     ns = {"os": os, "struct": struct}
     exec(compile(ast.Module(body=nos, type_ignores=[]), "worker", "exec"), ns)
-    return ns["extrair_xiso"]
+    return ns
 
 
-extrair_xiso = _carregar() if os.path.exists(WORKER) else None
+_NS = _carregar() if os.path.exists(WORKER) else {}
+extrair_xiso = _NS.get("extrair_xiso")
 S = 2048
 
 
@@ -74,6 +75,18 @@ class TestXdvdfs(unittest.TestCase):
             iso(os.path.join(d, "q.iso"), 0, quebrar=True)
             with self.assertRaisesRegex(RuntimeError, "incompleta"):
                 extrair_xiso(os.path.join(d, "q.iso"), os.path.join(d, "o2"))
+
+
+@unittest.skipUnless(extrair_xiso, "worker fora da imagem")
+class TestLotes(unittest.TestCase):
+    def test_comando_do_powershell_cabe_no_windows(self):
+        import base64
+        rels = [f"Red Dead Redemption/5454082B/00007000/0123456789ABCDEF.data/Data{i:04d}" for i in range(120)]
+        lotes = list(_NS["_lotes"](rels))
+        self.assertEqual([x for l in lotes for x in l], rels)          # nada perdido, mesma ordem
+        for l in lotes:
+            cmd = f"{_NS['_lista_ps'](l)} | % {{ (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path 'D:/x' $_)).Hash }}"
+            self.assertLess(len(base64.b64encode(cmd.encode("utf-16-le"))), 7000)
 
 
 if __name__ == "__main__":

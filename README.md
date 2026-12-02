@@ -60,7 +60,7 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 | Metadados | libretro-thumbnails (GitHub), LaunchBox Games DB (capas, lombada, disco, cartucho), IGDB (Twitch, opcional) |
 | Entrega | worker em Python no host: Wake-on-LAN, SSH + `tar`, aviso no Discord (opcional) |
 | Conversão | `chdman` (MAME) e `iso2god-rs` no host, chamados pelo worker |
-| Testes | 136 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
+| Testes | 144 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
 
 ## Coleções
 

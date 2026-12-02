@@ -166,6 +166,18 @@ def preparar(con: sqlite3.Connection):
         con.execute("ALTER TABLE colecoes ADD COLUMN plataforma_id INTEGER")
     con.execute("CREATE INDEX IF NOT EXISTS ix_arq_jogo ON arquivos(jogo_id)")
     con.execute("CREATE TABLE IF NOT EXISTS ra_jogadores (ra_id INTEGER PRIMARY KEY, jogadores INTEGER, em REAL)")
+    from ..meta.igdb import FALSAS  # capa genérica do IGDB já gravada: vira "sem capa" (caixa com o título na lombada)
+    marcas = ",".join("?" * len(FALSAS))
+    # só lê; grava uma vez, quando ainda há capa falsa (gravar a cada conexão travava o banco: "database is locked")
+    if con.execute(f"SELECT 1 FROM jogos WHERE capa_fonte='igdb' AND capa_ref IN ({marcas}) LIMIT 1",
+                   tuple(FALSAS)).fetchone():
+        con.execute(f"UPDATE jogos SET capa_fonte=NULL, capa_ref=NULL, capa_incerta=0 WHERE capa_fonte='igdb' "
+                    f"AND capa_ref IN ({marcas})", tuple(FALSAS))
+        con.commit()
+    if con.execute(f"SELECT 1 FROM sqlite_master m WHERE m.name='capas_candidatas'").fetchone() and con.execute(
+            f"SELECT 1 FROM capas_candidatas WHERE fonte='igdb' AND ref IN ({marcas}) LIMIT 1", tuple(FALSAS)).fetchone():
+        con.execute(f"DELETE FROM capas_candidatas WHERE fonte='igdb' AND ref IN ({marcas})", tuple(FALSAS))
+        con.commit()
 
 
 def sistema_de(colecao: str) -> str:

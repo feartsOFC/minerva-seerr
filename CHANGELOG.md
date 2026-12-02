@@ -2,6 +2,18 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.9.1] — 01/12/2026
+
+### Corrigido
+- Pedido novo podia ir para **erro** ("qBittorrent recusou o torrent: Fails.") quando o qBit estava lento: a página e
+  a sincronização mandavam o mesmo pedido ao mesmo tempo e o segundo envio tentava pôr de novo o torrent que o
+  primeiro tinha acabado de adicionar. Agora é um envio por vez, e um "Fails." com o torrent já no qBit segue normal.
+- Entrega de jogo convertido (GOD, .chd, pasta extraída) falhava no PC com "Linha de comando muito longa": a lista
+  com dezenas de arquivos ia num comando só do PowerShell. Agora vai em lotes (testado com o 1º GOD real, Red Dead
+  Redemption, convertido em 16 min).
+- Capa genérica do IGDB (um "!" cinza no fundo preto, ex.: 15 Move Hole Puzzle) não é mais usada: o jogo aparece
+  como caixa sem capa, com o título na lombada.
+
 ## [0.9.0] — 01/12/2026
 
 ### Novo
