@@ -96,7 +96,8 @@ def validar(chave_api: str) -> int:
     return len(lista)
 
 
-def atualizar(con, chave_api: str, get=_get, pausa: float = PAUSA, agora: float | None = None, progresso=None) -> dict:
+def atualizar(con, chave_api: str, get=_get, pausa: float = PAUSA, agora: float | None = None, progresso=None,
+              espera: float = 30) -> dict:
     """Casa os jogos dos consoles de CONSOLES com o RA e grava jogos.ra_id/ra_conquistas/ra_jogadores."""
     agora = agora or time.time()
     nomes = {c["ID"]: str(c.get("Name", "")).casefold() for c in get(chave_api, "API_GetConsoleIDs")}
@@ -130,21 +131,36 @@ def atualizar(con, chave_api: str, get=_get, pausa: float = PAUSA, agora: float 
 
     feitos = {r[0] for r in con.execute("SELECT ra_id FROM ra_jogadores WHERE em > ?", (agora - VALIDADE,))}
     falta = sorted(set(alvo) - feitos)
+    seguidas = 0
     for n, rid in enumerate(falta, 1):
         if progresso:
             progresso(n, len(falta))
+        for tentativa in range(6):                   # queda de internet/DNS: espera e tenta de novo (até ~15 min)
+            try:
+                g = get(chave_api, "API_GetGameExtended", i=rid)
+                seguidas = 0
+                break
+            except ErroRA as e:
+                if "recusou" in str(e):
+                    raise
+                if tentativa == 5:
+                    seguidas += 1
+                    if seguidas >= 10:              # 10 jogos seguidos sem resposta: desiste (retoma em 1 h)
+                        raise
+                    g = None
+                    break
+                time.sleep(espera * (tentativa + 1))
         try:
-            g = get(chave_api, "API_GetGameExtended", i=rid)
+            if g is None:
+                raise ErroRA("sem resposta")
             jog = int(g.get("NumDistinctPlayers") or 0) or (int(g.get("NumDistinctPlayersCasual") or 0)
                                                             + int(g.get("NumDistinctPlayersHardcore") or 0))
             con.execute("INSERT INTO ra_jogadores VALUES(?,?,?) ON CONFLICT(ra_id) DO UPDATE SET jogadores=excluded.jogadores, "
                         "em=excluded.em", (rid, jog, agora))
             con.commit()  # na hora: uma transação aberta por ~1 min travava o login e os pedidos (escrita no SQLite)
             res["jogadores"] += 1
-        except ErroRA as e:
+        except ErroRA:
             res["erros"] += 1
-            if "recusou" in str(e) or res["erros"] > 20:
-                raise
         if n % 50 == 0:
             _aplicar(con)
         time.sleep(pausa)
@@ -191,3 +207,20 @@ def iniciar(abrir_con) -> bool:
     estado.update(rodando=True, n=0, total=0)
     threading.Thread(target=rodar, daemon=True, name="retroachievements").start()
     return True
+
+
+def agendar(abrir_con, agora: float | None = None) -> bool:
+    """Chamado pelo laço de status do app: retoma sozinho — 2 min depois de subir, 1 h depois de um erro, 1×/dia."""
+    agora = agora or time.time()
+    if estado["rodando"]:
+        return False
+    ultimo = estado["em"]
+    if ultimo is None:
+        estado.setdefault("subiu", agora)
+        if agora - estado["subiu"] < 120:
+            return False
+    else:
+        erro = bool((estado["resultado"] or {}).get("erro"))
+        if agora - ultimo < (3600 if erro else 86400):
+            return False
+    return iniciar(abrir_con)

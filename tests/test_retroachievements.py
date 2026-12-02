@@ -77,6 +77,38 @@ class TestRetroAchievements(unittest.TestCase):
         ra.atualizar(self.con, "k", get=get, pausa=0)
         self.assertEqual(visto, [False] * 4)
 
+    def test_queda_de_rede_espera_e_continua(self):
+        api, falhas = FalsaAPI(), {"n": 3}
+        def get(k, metodo, **p):
+            if metodo == "API_GetGameExtended" and falhas["n"]:
+                falhas["n"] -= 1
+                raise ra.ErroRA("falha ao falar com o RetroAchievements (URLError)")
+            return api(k, metodo, **p)
+        res = ra.atualizar(self.con, "k", get=get, pausa=0, espera=0)
+        self.assertEqual((res["jogadores"], res["erros"]), (4, 0))
+        def fora(k, metodo, **p):
+            if metodo == "API_GetGameExtended":
+                raise ra.ErroRA("falha ao falar com o RetroAchievements (URLError)")
+            return api(k, metodo, **p)
+        self.con.execute("DELETE FROM ra_jogadores")
+        res = ra.atualizar(self.con, "k", get=fora, pausa=0, espera=0)  # 4 jogos sem resposta (< 10): termina
+        self.assertEqual(res["erros"], 4)
+
+    def test_agendar(self):
+        chamadas = []
+        with mock.patch.object(ra, "iniciar", side_effect=lambda f: chamadas.append(1) or True), \
+                mock.patch.dict(ra.estado, {"rodando": False, "em": None, "resultado": None}, clear=False):
+            ra.estado.pop("subiu", None)
+            self.assertFalse(ra.agendar(None, agora=1000))           # acabou de subir
+            self.assertTrue(ra.agendar(None, agora=1200))
+            ra.estado.update(em=2000, resultado={"erro": "x"})
+            self.assertFalse(ra.agendar(None, agora=2000 + 1800))
+            self.assertTrue(ra.agendar(None, agora=2000 + 3700))     # erro: tenta de novo em 1 h
+            ra.estado.update(resultado={"consoles": 30})
+            self.assertFalse(ra.agendar(None, agora=2000 + 3700))
+            self.assertTrue(ra.agendar(None, agora=2000 + 86500))    # ok: 1×/dia
+        self.assertEqual(len(chamadas), 3)
+
     def test_hack_nao_casa(self):
         self.assertEqual(ra.titulos("~Hack~ Final Fantasy VII"), [])
         self.assertEqual(ra.titulos("Legend of Zelda, The: A Link | Zelda no Densetsu"), ["legend of zelda the a link",

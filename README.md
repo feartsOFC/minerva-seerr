@@ -32,7 +32,8 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
   e pelos horários em que o servidor não copia), cancelar (na fila), apagar do servidor (baixando, baixado ou com
   erro, antes de ir para o PC; o dono nos próprios pedidos, o admin em todos), aprovar (admin) e repetir.
 - **Entregar como**: CDs (PS1, Sega CD, PC Engine CD, Neo Geo CD, Saturn, Dreamcast) podem chegar em `.chd`
-  (vários discos ganham `.m3u`) e jogos de Xbox 360 em **GOD** para o Aurora; o worker converte no servidor
+  (vários discos ganham `.m3u`) e jogos de Xbox 360 em **GOD** para o Aurora ou em **pasta extraída**
+  (`default.xex` e arquivos soltos, para mods); o worker converte no servidor
   (`chdman`, `iso2god-rs`) e, se falhar, entrega o `.zip`. Toda cópia para o PC é conferida por **SHA-256**.
 - **Monte seu cartão (R36S)**: escolhe o espaço do cartão e os consoles; o Minerva enche com os jogos mais
   populares de cada um, revezando consoles, já nas pastas do ArkOS (`roms/<console>`), CDs em `.chd` e a lista de
@@ -59,7 +60,7 @@ baixar a coleção inteira. Opcionalmente, um worker leva o resultado para o PC 
 | Metadados | libretro-thumbnails (GitHub), LaunchBox Games DB (capas, lombada, disco, cartucho), IGDB (Twitch, opcional) |
 | Entrega | worker em Python no host: Wake-on-LAN, SSH + `tar`, aviso no Discord (opcional) |
 | Conversão | `chdman` (MAME) e `iso2god-rs` no host, chamados pelo worker |
-| Testes | 134 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
+| Testes | 136 testes `unittest`, incluindo bencode/infohash com padding e o `so=` de um torrent real |
 
 ## Coleções
 

@@ -2,6 +2,18 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.9.0] — 01/12/2026
+
+### Novo
+- Xbox 360: novo formato de entrega **pasta extraída (default.xex)**, com os arquivos do jogo soltos, para mods e
+  traduções. O servidor extrai a ISO sozinho (sem programa externo); o aviso no Discord explica onde pôr a pasta no
+  Aurora e alerta quando algum arquivo passa de 4 GB (não cabe em pendrive/HD FAT32).
+
+### Corrigido
+- A busca de jogadores do RetroAchievements desistia numa queda de internet/DNS e não voltava sozinha. Agora espera
+  a rede voltar (até ~15 min por jogo), só desiste depois de 10 jogos seguidos sem resposta e o app retoma a busca
+  sozinho: 2 min depois de subir, 1 h depois de um erro e 1 vez por dia para atualizar.
+
 ## [0.8.1] — 01/12/2026
 
 ### Corrigido

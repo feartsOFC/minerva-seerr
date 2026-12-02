@@ -199,7 +199,8 @@ Status: `aguardando_aprovacao → aguardando_vez → na_fila → baixando → ba
 - **Conferência**: depois do tamanho, compara o SHA-256 de cada arquivo no servidor (`sha256sum` pelo `leitor_tar`)
   com o do PC (`Get-FileHash`). O torrent já garante o arquivo do servidor; isto pega a cópia corrompida. Se não
   bater, apaga o arquivo no PC e falha (a próxima rodada copia de novo). O app marca `conferido='sha256'`.
-- **Conversão**: arquivos com `pedido_arquivos.converter` (`chd`/`god`) são extraídos e convertidos um por vez em
+- **Conversão**: arquivos com `pedido_arquivos.converter` (`chd`/`god`/`xex`; `xex` = pasta extraída, lida pelo
+  próprio worker em Python — `extrair_xiso`, sistema de arquivos XDVDFS, XGD2/XGD3) são extraídos e convertidos um por vez em
   `.minerva-conv-<pedido>` ao lado deles, no disco de mídia, antes do WoL; a árvore resultante vai por
   `copiar_arvore` (tamanho + SHA-256). Discos do mesmo jogo ganham `.m3u`. Se a conversão falhar, vai o `.zip`.
 - **Agenda**: a cada rodada o worker manda `POST /api/worker/agenda` com as faixas bloqueadas dos próximos 4 dias

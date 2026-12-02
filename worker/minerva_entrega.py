@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -160,13 +161,80 @@ def _rodar(cmd, etapa):
         raise RuntimeError(f"{etapa} falhou: {(r.stderr or r.stdout).strip()[-200:]}")
 
 
+XDVDFS = b"MICROSOFT*XBOX*MEDIA"
+# onde começa o sistema de arquivos do jogo dentro da ISO: ISO "limpa"/XISO, XGD2 e XGD3 (360), XGD1 (Xbox clássico)
+XDVDFS_INICIOS = (0, 0xFD90000, 0x2080000, 0x18300000)
+SETOR = 2048
+
+
+def extrair_xiso(iso, destino):
+    """Extrai uma ISO do Xbox 360 (sistema de arquivos XDVDFS) em `destino`, sem programa externo.
+    → (nº de arquivos, tamanho do maior). Tabela de diretório = árvore binária de entradas
+    (esquerda u16, direita u16 em palavras de 4 bytes; setor u32; tamanho u32; atributos u8; nome)."""
+    with open(iso, "rb") as f:
+        for inicio in XDVDFS_INICIOS:
+            f.seek(inicio + 32 * SETOR)
+            if f.read(20) == XDVDFS:
+                break
+        else:
+            raise RuntimeError("não é uma ISO de Xbox (XDVDFS não encontrado)")
+        raiz_setor, raiz_tam = struct.unpack("<II", f.read(8))
+        total = os.fstat(f.fileno()).st_size
+        cont = {"n": 0, "maior": 0}
+
+        def ler_dir(setor, tam, pasta, prof):
+            if not tam:
+                return
+            if prof > 32 or inicio + setor * SETOR + tam > total:
+                raise RuntimeError("ISO de Xbox corrompida (diretório fora do arquivo)")
+            f.seek(inicio + setor * SETOR)
+            tabela = f.read(tam)
+            pilha, vistos = [0], set()
+            while pilha:
+                off = pilha.pop()
+                if off in vistos or off + 14 > len(tabela):
+                    continue
+                vistos.add(off)
+                esq, dire, ini, tamanho, attr, n = struct.unpack_from("<HHIIBB", tabela, off)
+                if esq == 0xFFFF or not n:              # enchimento do fim do setor / diretório vazio
+                    continue
+                nome = tabela[off + 14:off + 14 + n].decode("latin-1")
+                if nome in (".", "..") or any(x in nome for x in '/\\\0:'):
+                    raise RuntimeError(f"nome inválido na ISO: {nome!r}")
+                pilha += [x * 4 for x in (esq, dire) if x]
+                alvo = os.path.join(pasta, nome)
+                if attr & 0x10:
+                    os.makedirs(alvo, exist_ok=True)
+                    ler_dir(ini, tamanho, alvo, prof + 1)
+                    continue
+                if inicio + ini * SETOR + tamanho > total:
+                    raise RuntimeError(f"ISO de Xbox incompleta ({nome} passa do fim do arquivo)")
+                f.seek(inicio + ini * SETOR)
+                falta = tamanho
+                with open(alvo, "wb") as o:
+                    while falta:
+                        bloco = f.read(min(falta, 8 << 20))
+                        if not bloco:
+                            raise RuntimeError(f"ISO de Xbox incompleta ({nome})")
+                        o.write(bloco)
+                        falta -= len(bloco)
+                cont["n"] += 1
+                cont["maior"] = max(cont["maior"], tamanho)
+
+        os.makedirs(destino, exist_ok=True)
+        ler_dir(raiz_setor, raiz_tam, destino, 0)
+    if not cont["n"]:
+        raise RuntimeError("a ISO de Xbox não tem arquivos")
+    return cont["n"], cont["maior"]
+
+
 def _sem_disco(nome):
     """"Final Fantasy VII (USA) (Disc 2)" → "Final Fantasy VII (USA)" (agrupa os discos no .m3u)."""
     return re.sub(r"\s*\((Disc|Disk|CD) \d+[^)]*\)", "", nome).strip()
 
 
 def converter(p, locais):
-    """locais = [(caminho_no_host, tamanho, subpasta, converter)]. Converte os que têm `converter` ("chd"/"god"),
+    """locais = [(caminho_no_host, tamanho, subpasta, converter)]. Converte os que têm `converter` ("chd"/"god"/"xex"),
     um por vez, num diretório temporário ao lado deles (disco de mídia).
     → (tmp, saida): `saida` tem a árvore a copiar para a pasta do pedido no PC (<subpasta>/...). Quem chama apaga
     `tmp`. Os arquivos sem `converter` não entram (vão pela cópia normal)."""
@@ -208,6 +276,14 @@ def converter(p, locais):
                 raise RuntimeError(f"nenhum .iso em {os.path.basename(c)}")
             for iso in isos:                            # vários discos: mesmo TitleID, um pacote por disco
                 _rodar([ISO2GOD, "--trim", iso, os.path.join(dest, nome_seguro(p["titulo"]))], "iso2god")
+        elif fmt == "xex":                              # pasta extraída (default.xex), para mods
+            isos = achados(".iso")
+            if not isos:
+                raise RuntimeError(f"nenhum .iso em {os.path.basename(c)}")
+            for i, iso in enumerate(isos, 1):
+                nome = nome_seguro(p["titulo"]) + (f" (Disco {i})" if len(isos) > 1 else "")
+                _, maior = extrair_xiso(iso, os.path.join(dest, nome))
+                p["_maior_arquivo"] = max(p.get("_maior_arquivo", 0), maior)
         else:
             raise RuntimeError(f"formato desconhecido: {fmt}")
         shutil.rmtree(extr, ignore_errors=True)
@@ -375,7 +451,7 @@ def main():
             caminho, problema = local_do_arquivo(raiz, a["qbit_nome"], a["tamanho"])
             if not caminho:
                 break
-            conv = a.get("converter") or (fmt if fmt in ("chd", "god") and not a.get("subpasta") else None)  # app antigo
+            conv = a.get("converter") or (fmt if fmt in ("chd", "god", "xex") and not a.get("subpasta") else None)  # app antigo
             locais.append((caminho, a["tamanho"], a.get("subpasta") or "", conv))
         if problema:
             log(f"#{pid}: {problema} — {p['titulo']}")
@@ -416,6 +492,10 @@ def main():
                 copiar_arvore(pc, saida_conv, pasta)
                 nota_conv = (f" Convertido para GOD: copie a pasta `{nome_seguro(p['titulo'])}\\<TitleID>` para "
                              "`Content\\0000000000000000` no HD do Xbox." if fmt == "god" else
+                             f" Extraído em pasta: copie `{nome_seguro(p['titulo'])}` para o HD do Xbox (ex.: `Games`) e "
+                             "inclua essa pasta nos caminhos de busca do Aurora (Settings → Content)."
+                             + (" ⚠️ Tem arquivo acima de 4 GB: não cabe em pendrive/HD FAT32 — use o HD formatado pelo "
+                                "Xbox ou peça em GOD." if p.get("_maior_arquivo", 0) >= 4 << 30 else "") if fmt == "xex" else
                              " CDs convertidos para .chd." if fmt == "cartao" else " Convertido para .chd.")
             if fmt == "cartao":
                 nota_conv += " Copie a pasta `roms` para o cartão do R36S (junta com a que já existe)."

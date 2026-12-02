@@ -6,7 +6,7 @@
   {% else %}<a class="mini-capa cartao-sd" href="/r36s/cartao" aria-label="Cartão R36S">SD</a>{% endif %}
   <div>
     <h3><a href="{{ '/jogo/%d' % p.jogo_id if p.jogo_id else '/r36s/cartao' }}">{{ p.titulo }}</a></h3>
-    <div class="det"><b>{{ p.plataforma }}</b> · {{ p.versao_rotulo }}{% if p.formato in ('chd', 'god') %} · <b>{{ {'chd': '.CHD', 'god': 'GOD'}[p.formato] }}</b>{% endif %} · {{ p.tamanho|tamanho }}{% if todos %} · <b>{{ p.usuario }}</b>{% endif %} · {{ p.criado_em|quando }}</div>
+    <div class="det"><b>{{ p.plataforma }}</b> · {{ p.versao_rotulo }}{% if p.formato in ('chd', 'god', 'xex') %} · <b>{{ {'chd': '.CHD', 'god': 'GOD', 'xex': 'PASTA'}[p.formato] }}</b>{% endif %} · {{ p.tamanho|tamanho }}{% if todos %} · <b>{{ p.usuario }}</b>{% endif %} · {{ p.criado_em|quando }}</div>
     {% if p.erro %}<div class="obs{% if p.status == 'erro' %} vermelho{% endif %}">{{ p.erro }}</div>{% elif p.destino %}<div class="obs">{{ p.destino|replace('/', '\\') }}{% if p.conferido %} · <span class="conf" title="A cópia no PC foi conferida byte a byte com o arquivo do servidor (SHA-256)">CONFERIDO ✓</span>{% endif %}</div>{% endif %}
     {% if p.previsao %}<div class="obs prev" title="Estimativa: velocidade do download, fila e horários em que o servidor não copia (ponta, backup)">CHEGA NO PC {{ p.previsao|upper }}</div>{% endif %}
   </div>
