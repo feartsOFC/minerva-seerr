@@ -2,6 +2,12 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.9.2] — 01/12/2026
+
+### Corrigido
+- RetroAchievements: PSP, Atari 5200 e Atari 7800 eram pulados (ids de console trocados/nome diferente no RA); agora
+  entram no ranking e no cartão.
+
 ## [0.9.1] — 01/12/2026
 
 ### Corrigido
