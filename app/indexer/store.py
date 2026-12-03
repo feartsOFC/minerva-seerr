@@ -1,7 +1,9 @@
 """Banco SQLite do índice: coleções, arquivos e busca FTS5 (trigram)."""
 import json
+import os
 import re
 import sqlite3
+import threading
 import time
 
 from .magnet import limitar_trackers, montar_magnet
@@ -39,21 +41,49 @@ FTS = ("CREATE VIRTUAL TABLE IF NOT EXISTS busca USING fts5("
        "nome, content='arquivos', content_rowid='id', tokenize='trigram')")
 
 
-def conectar(caminho: str) -> sqlite3.Connection:
+# Bancos já preparados neste processo (caminho, dispositivo, inode). O esquema e as migrações rodam uma vez por
+# processo e por arquivo — antes rodavam em TODA conexão, ou seja, em toda requisição e em cada capa da grade.
+_preparados: set = set()
+_trava_preparo = threading.Lock()
+
+
+def _id_arquivo(caminho: str):
+    if not caminho or caminho == ":memory:" or caminho.startswith("file:"):
+        return None
+    try:
+        st = os.stat(caminho)
+    except OSError:
+        return None
+    return os.path.abspath(caminho), st.st_dev, st.st_ino
+
+
+def conectar(caminho: str, preparar: bool | None = None) -> sqlite3.Connection:
+    """Abre o banco. `preparar`: None = esquema e migrações só na 1ª conexão do processo a este arquivo
+    (banco em memória: sempre); True = força (testes que gravam dado velho e reabrem)."""
     con = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA foreign_keys=ON")
     con.execute("PRAGMA synchronous=NORMAL")
+    con.create_function("palavra", 2, _palavra, deterministic=True)
+    if preparar or _id_arquivo(caminho) not in _preparados or _id_arquivo(caminho) is None:
+        with _trava_preparo:
+            if preparar or _id_arquivo(caminho) not in _preparados or _id_arquivo(caminho) is None:
+                _preparar(con)
+                ident = _id_arquivo(caminho)  # o arquivo pode ter acabado de ser criado
+                if ident:
+                    _preparados.add(ident)
+    return con
+
+
+def _preparar(con: sqlite3.Connection):
+    con.execute("PRAGMA journal_mode=WAL")  # fica gravado no arquivo
     con.executescript(ESQUEMA)
     con.execute(FTS)
-    con.create_function("palavra", 2, _palavra, deterministic=True)
     from ..catalog import catalogo  # import tardio: catalogo depende só de sqlite
     from .. import pedidos, usuarios
     catalogo.preparar(con)
     usuarios.preparar(con)
     pedidos.preparar(con)
-    return con
 
 
 def _palavra(termo, texto) -> int:

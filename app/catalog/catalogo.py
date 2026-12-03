@@ -2,6 +2,8 @@
 import os
 import re
 import sqlite3
+import threading
+import time
 
 from . import arcade, busca, xbox360
 from .titles import analisar, chave_titulo, peso_versao
@@ -202,6 +204,7 @@ def garantir_plataforma(con, sistema: str) -> int:
 def reconstruir(con, colecao_id: int):
     """Analisa todos os arquivos da coleção, cria/atualiza os jogos e grava a versão em cada arquivo."""
     preparar(con)
+    invalidar_plataformas()
     (nome,) = con.execute("SELECT nome FROM colecoes WHERE id=?", (colecao_id,)).fetchone()
     if nome == FBNEO:
         return _reconstruir_fbneo(con, colecao_id)
@@ -388,6 +391,7 @@ def dependencias(con, colecao_id: int, requer: str | None):
 
 def atualizar_resumos(con, plataforma_id: int):
     """Recalcula qtd de versões, tamanho da principal e se o jogo só tem extras (demo/beta/bonus)."""
+    invalidar_plataformas()
     linhas = con.execute(
         "SELECT a.jogo_id, a.versao_chave, a.nome, a.tamanho, a.tipo, a.ordem, a.descricao, a.requer, a.colecao_id "
         f"FROM arquivos a JOIN jogos j ON j.id=a.jogo_id WHERE j.plataforma_id=? AND {NAO_VERSAO}",
@@ -410,10 +414,37 @@ def atualizar_resumos(con, plataforma_id: int):
                     (len(versoes), principal["tam"], int(so_extras), jid))
 
 
+# A lista de plataformas (com a contagem de jogos) aparece em toda página e a consulta percorre todos os arquivos:
+# fica em memória por PLATS_VALIDADE segundos (por arquivo de banco) e é refeita na hora quando o índice muda neste
+# processo (reconstruir/atualizar_resumos). Outro processo (CLI do indexador) aparece em até PLATS_VALIDADE.
+PLATS_VALIDADE = 300
+_plats_cache: dict = {}
+_plats_trava = threading.Lock()
+
+
+def _banco(con) -> str:
+    return con.execute("PRAGMA database_list").fetchone()[2]  # "" = banco em memória
+
+
+def invalidar_plataformas():
+    with _plats_trava:
+        _plats_cache.clear()
+
+
 def plataformas(con):
-    return [dict(r) for r in con.execute(
+    banco = _banco(con)
+    if banco:
+        with _plats_trava:
+            em, lista = _plats_cache.get(banco, (0, None))
+        if lista is not None and time.monotonic() - em < PLATS_VALIDADE:
+            return [dict(p) for p in lista]
+    lista = [dict(r) for r in con.execute(
         "SELECT p.id, p.sistema, p.nome, p.curto, COUNT(DISTINCT j.id) AS jogos FROM plataformas p "
         "JOIN jogos j ON j.plataforma_id=p.id JOIN arquivos a ON a.jogo_id=j.id GROUP BY p.id ORDER BY p.nome")]
+    if banco:
+        with _plats_trava:
+            _plats_cache[banco] = (time.monotonic(), lista)
+    return [dict(p) for p in lista]
 
 
 def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_extras: bool = False,
@@ -437,8 +468,14 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
                          "(SELECT rowid FROM busca WHERE busca MATCH ?))")
             params.append(" OR ".join('"' + x.replace('"', '""') + '"' for x in longas))
         for x in curtas:
-            conds.append("palavra(?, j.titulo)")
-            params.append(x)
+            if x.isascii():
+                # instr (em C) descarta quase todos os títulos antes de chamar palavra() (Python, regex); só com
+                # termo ASCII, porque o lower() do SQLite não mexe em letra acentuada e o regex mexe
+                conds.append("(instr(lower(j.titulo), ?) > 0 AND palavra(?, j.titulo))")
+                params += [x.lower(), x]
+            else:
+                conds.append("palavra(?, j.titulo)")
+                params.append(x)
         sql += "AND (" + " OR ".join(conds) + ") "
     if plataforma_id:
         sql += "AND j.plataforma_id=? "

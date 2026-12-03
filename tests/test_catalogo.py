@@ -85,3 +85,66 @@ class TestCatalogo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDesempenho(unittest.TestCase):
+    """02/12/2026: esquema/migrações uma vez por processo e lista de plataformas em cache."""
+
+    def setUp(self):
+        import os
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.banco = os.path.join(self.dir.name, "m.db")
+        self.con = store.conectar(self.banco)
+        dados, _ = torrent_sintetico(ENTRADAS)
+        self.cid = store.gravar_colecao(self.con, URL, nome_colecao(URL), "/x", ler_torrent(dados))
+        self.con.commit()
+
+    def tearDown(self):
+        self.con.close()
+        catalogo.invalidar_plataformas()
+        self.dir.cleanup()
+
+    def test_conectar_prepara_uma_vez_por_arquivo(self):
+        from unittest import mock
+        with mock.patch.object(catalogo, "preparar", wraps=catalogo.preparar) as prep:
+            store.conectar(self.banco).close()
+            store.conectar(self.banco).close()
+            self.assertEqual(prep.call_count, 0)  # já preparado no setUp
+            store.conectar(self.banco, preparar=True).close()
+            self.assertEqual(prep.call_count, 1)
+            store.conectar(":memory:").close()  # memória: sempre prepara
+            self.assertEqual(prep.call_count, 2)
+
+    def test_conexao_sem_preparo_tem_palavra_e_chaves(self):
+        c = store.conectar(self.banco)
+        self.assertEqual(c.execute("SELECT palavra('3', 'Halo 3')").fetchone()[0], 1)
+        self.assertEqual(c.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+        self.assertEqual(c.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+        c.close()
+
+    def test_plataformas_em_cache_ate_o_indice_mudar(self):
+        antes = catalogo.plataformas(self.con)
+        n = antes[0]["jogos"]
+        self.assertEqual(n, 4)  # Halo 3, Guitar Hero III, Forza 3, Kinect Demo Disc
+        antes[0]["jogos"] = 999  # quem chama pode mexer na lista sem estragar o cache
+        (pid,) = self.con.execute("SELECT plataforma_id FROM jogos LIMIT 1").fetchone()
+        self.con.execute("INSERT INTO jogos(plataforma_id, chave, titulo) VALUES(?, 'novo', 'Novo')", (pid,))
+        (jid,) = self.con.execute("SELECT id FROM jogos WHERE chave='novo'").fetchone()
+        self.con.execute("UPDATE arquivos SET jogo_id=? WHERE id=(SELECT MIN(id) FROM arquivos WHERE jogo_id IS NOT NULL)",
+                         (jid,))
+        self.con.commit()
+        self.assertEqual(catalogo.plataformas(self.con)[0]["jogos"], n)  # cache (o jogo novo ainda não conta)
+        self.assertEqual(catalogo.plataformas(self.con)[0]["jogos"], n)  # e a alteração de quem chamou não vazou
+        catalogo.reconstruir(self.con, self.cid)  # reindexar invalida (e refaz os jogos: o arquivo volta ao dono)
+        self.assertEqual(catalogo.plataformas(self.con)[0]["jogos"], n)
+        catalogo.invalidar_plataformas()
+        self.con.execute("DELETE FROM arquivos WHERE nome LIKE 'Kinect%'")
+        self.con.commit()
+        self.assertEqual(catalogo.plataformas(self.con)[0]["jogos"], n - 1)
+
+    def test_busca_termo_curto(self):
+        titulos = {j["titulo"] for j in catalogo.listar_jogos(self.con, q="forza 3")}
+        self.assertEqual(titulos, {"Forza Motorsport 3"})
+        self.assertEqual({j["titulo"] for j in catalogo.listar_jogos(self.con, q="halo 3")}, {"Halo 3"})
+        self.assertEqual(catalogo.listar_jogos(self.con, q="halo 4"), [])

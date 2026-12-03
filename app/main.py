@@ -14,7 +14,7 @@ from .catalog import catalogo
 from .indexer import store, update
 from .meta import capas, retroachievements
 
-app = FastAPI(title="minerva-seerr", version="0.10.0")
+app = FastAPI(title="minerva-seerr", version="0.10.1")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")

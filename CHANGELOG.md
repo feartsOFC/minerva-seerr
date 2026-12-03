@@ -2,6 +2,16 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.10.1] — 02/12/2026
+
+### Mudou
+- Páginas e capas mais rápidas: o banco não refaz mais a checagem de esquema/migrações a cada requisição (antes
+  rodava em toda página, em cada atualização de 5 s das listas e em cada capa da grade); agora roda uma vez quando
+  o app sobe. Menos chance de "database is locked".
+- A lista de plataformas (com a contagem de jogos), que aparece em toda página, fica em memória por 5 min e é
+  refeita na hora quando o índice muda.
+- Busca com termo curto ("ff 7", "halo 3") filtra os títulos primeiro em C e só depois confere a palavra inteira.
+
 ## [0.10.0] — 01/12/2026
 
 ### Novo

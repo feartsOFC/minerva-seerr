@@ -51,11 +51,11 @@ class TestIGDB(unittest.TestCase):
                         "VALUES(1, 1, 'x', 'X', 'igdb', 'co1lwh'), (2, 1, 'y', 'Y', 'igdb', 'coabc')")
             con.commit()
             con.close()
-            con = store.conectar(os.path.join(d, "m.db"))
+            con = store.conectar(os.path.join(d, "m.db"), preparar=True)  # como na próxima vez que o app subir
             self.assertEqual([tuple(r) for r in con.execute("SELECT capa_fonte, capa_ref FROM jogos ORDER BY id")],
                              [(None, None), ("igdb", "coabc")])
-            store.conectar(os.path.join(d, "m.db")).close()          # sem capa falsa: abrir não grava nada
-            outra = store.conectar(os.path.join(d, "m.db"))
+            store.conectar(os.path.join(d, "m.db"), preparar=True).close()  # sem capa falsa: abrir não grava nada
+            outra = store.conectar(os.path.join(d, "m.db"), preparar=True)
             self.assertEqual(outra.total_changes, 0)
             outra.close()
             con.close()
