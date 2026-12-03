@@ -12,6 +12,7 @@ A fila anda por ordem de pedido na sincronização (a cada 20 s), quando um pedi
 Quem faz a entrega no PC é o worker do host (WoL, cópia, conferência); o app só diz o que está pronto
 e, quando o worker confirma, tira o arquivo do torrent (e o torrent inteiro, se ninguém mais usa).
 """
+import contextlib
 import json
 import logging
 import os
@@ -165,11 +166,38 @@ def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None =
     if tamanho > a["limite_gb"] * GB:
         raise ErroPedido(f"passa do limite por pedido ({tamanho / GB:.1f} GB > {a['limite_gb']} GB) — "
                          "desligue algumas DLCs ou peça em duas vezes")
+    with _reserva(con):  # limite do dia + duplicado + INSERT de uma vez só (dois cliques não passam os dois)
+        pid = _criar_reservado(con, a, usuario, j, v, comps, jogo_id, versao_chave, formato, tamanho)
+    if pedido(con, pid)["status"] == "aguardando_vez":
+        entrar(con, pid, qb or cliente(con))
+    return pedido(con, pid)
+
+
+@contextlib.contextmanager
+def _reserva(con):
+    """BEGIN IMMEDIATE: trava a escrita do banco do teste do limite até o INSERT; erro desfaz."""
+    if con.in_transaction:
+        con.commit()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        con.rollback()
+        raise
+    if con.in_transaction:
+        con.commit()
+
+
+def _limite_do_dia(con, a, usuario):
     if usuario["papel"] != "admin":
         (hoje,) = con.execute("SELECT COUNT(*) FROM pedidos WHERE usuario_id=? AND criado_em>? AND status!='cancelado'",
                               (usuario["id"], time.time() - 86400)).fetchone()
         if hoje >= a["pedidos_por_dia"]:
             raise ErroPedido(f"limite de {a['pedidos_por_dia']} pedidos em 24 h")
+
+
+def _criar_reservado(con, a, usuario, j, v, comps, jogo_id, versao_chave, formato, tamanho) -> int:
+    _limite_do_dia(con, a, usuario)
     ativos = f"p.status IN ({','.join('?' * len(ATIVOS))})"
     if v:
         dup = con.execute(f"SELECT p.id FROM pedidos p WHERE p.usuario_id=? AND p.jogo_id=? AND p.versao_chave=? AND {ativos}",
@@ -203,9 +231,7 @@ def criar(con, usuario: dict, jogo_id: int, versao_chave: str, qb: Qbit | None =
          status, magnet, agora, agora, usuario["id"] if status == "aguardando_vez" else None, formato))
     pid = cur.lastrowid
     _gravar_arquivos(con, pid, arqs)
-    if status == "aguardando_vez":
-        entrar(con, pid, qb or cliente(con))
-    return pedido(con, pid)
+    return pid
 
 
 def _gravar_arquivos(con, pid: int, arqs: list):
@@ -225,11 +251,7 @@ def criar_cartao(con, usuario: dict, jogo_ids: list, qb: Qbit | None = None) -> 
     ids = list(dict.fromkeys(int(i) for i in jogo_ids))
     if not ids:
         raise ErroPedido("escolha pelo menos um jogo")
-    if usuario["papel"] != "admin":
-        (hoje,) = con.execute("SELECT COUNT(*) FROM pedidos WHERE usuario_id=? AND criado_em>? AND status!='cancelado'",
-                              (usuario["id"], time.time() - 86400)).fetchone()
-        if hoje >= a["pedidos_por_dia"]:
-            raise ErroPedido(f"limite de {a['pedidos_por_dia']} pedidos em 24 h")
+    _limite_do_dia(con, a, usuario)  # aviso cedo; confere de novo dentro da reserva, antes do INSERT
     raiz = time.strftime("Cartao R36S %d-%m-%Y")
     arqs, consoles = [], set()
     for jid in ids:
@@ -246,15 +268,17 @@ def criar_cartao(con, usuario: dict, jogo_ids: list, qb: Qbit | None = None) -> 
         raise ErroPedido(f"passa do teto do cartão ({tamanho / GB:.1f} GB > {a['cartao_max_gb']} GB)")
     magnet = store.magnet_de(store.arquivo(con, arqs[0]["colecao_id"], arqs[0]["idx"]), a["trackers"])
     status = "aguardando_aprovacao" if a["aprovacao"] and usuario["papel"] != "admin" else "aguardando_vez"
-    agora = time.time()
-    cur = con.execute(
-        "INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, tamanho, "
-        "status, magnet, criado_em, atualizado_em, aprovado_por, formato) VALUES(?,0,?,?,?,?,?,?,?,?,?,?,?,'cartao')",
-        (usuario["id"], f"Cartão R36S · {len(ids)} jogos", "R36S", "R36S", f"cartao-{int(agora)}",
-         f"{len(ids)} jogos · {len(consoles)} consoles", tamanho, status, magnet, agora, agora,
-         usuario["id"] if status == "aguardando_vez" else None))
-    pid = cur.lastrowid
-    _gravar_arquivos(con, pid, arqs)
+    with _reserva(con):
+        _limite_do_dia(con, a, usuario)
+        agora = time.time()
+        cur = con.execute(
+            "INSERT INTO pedidos(usuario_id, jogo_id, titulo, plataforma, sistema, versao_chave, versao_rotulo, tamanho, "
+            "status, magnet, criado_em, atualizado_em, aprovado_por, formato) VALUES(?,0,?,?,?,?,?,?,?,?,?,?,?,'cartao')",
+            (usuario["id"], f"Cartão R36S · {len(ids)} jogos", "R36S", "R36S", f"cartao-{int(agora)}",
+             f"{len(ids)} jogos · {len(consoles)} consoles", tamanho, status, magnet, agora, agora,
+             usuario["id"] if status == "aguardando_vez" else None))
+        pid = cur.lastrowid
+        _gravar_arquivos(con, pid, arqs)
     if status == "aguardando_vez":
         entrar(con, pid, qb or cliente(con))
     return pedido(con, pid)
@@ -417,6 +441,22 @@ def _enviar(con, pid: int, qb: Qbit):
     except (ErroQbit, ErroPedido, OSError) as e:
         log.warning("pedido %s: falha ao enviar: %s", pid, e)
         _marcar(con, pid, "erro", str(e))
+        _desligar_ligados(con, pid, qb)
+
+
+def _desligar_ligados(con, pid: int, qb: Qbit):
+    """Envio que falhou no meio (pedido com vários torrents, ex.: cartão R36S): os arquivos dos torrents que já
+    tinham sido ligados continuariam baixando sem dono — `erro` não conta como download nem entra na conferência.
+    Desliga (prioridade 0) os que nenhum outro pedido usa."""
+    for infohash, idx in con.execute("SELECT infohash, qbit_index FROM pedido_arquivos WHERE pedido_id=? "
+                                     "AND qbit_index IS NOT NULL", (pid,)).fetchall():
+        if _usados_por_outros(con, pid, infohash, idx):
+            continue
+        try:
+            if qb.torrent(infohash):
+                qb.prioridade(infohash, [idx], 0)
+        except ErroQbit as e:
+            log.warning("pedido %s: falha ao desligar %s/%s depois do erro: %s", pid, infohash, idx, e)
 
 
 def _usados_por_outros(con, pid: int, infohash: str, qbit_index: int | None = None) -> bool:

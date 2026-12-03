@@ -389,8 +389,78 @@ class TestPedidos(unittest.TestCase):
         self.assertEqual(indice_por_caminho(lista, "A/c.zip"), 1)
         self.assertIsNone(indice_por_caminho(lista, "b.zip/x"))
 
+    # 02/12/2026: envio que falha no meio não deixa arquivo baixando sem dono; dois pedidos ao mesmo tempo não
+    # passam do limite do dia.
+
+    def test_envio_com_erro_desliga_o_que_ligou(self):
+        from app.qbit import ErroQbit
+
+        def falha(h):
+            raise ErroQbit("qBit caiu no meio")
+        self.qb.iniciar = falha
+        p = self._pedir(self.bruno, "Guitar Hero III - Legends of Rock", "USA · Rev 1")
+        self.assertEqual(p["status"], "erro")
+        self.assertEqual(self.qb.ligados(), [])
+
+    def test_erro_desfaz_a_reserva(self):
+        self._pedir(self.bruno, "Halo 3", "Brazil")
+        (antes,) = self.con.execute("SELECT COUNT(*) FROM pedidos").fetchone()
+        with self.assertRaises(pedidos.ErroPedido):
+            self._pedir(self.bruno, "Halo 3", "Brazil")                      # duplicado
+        self.assertFalse(self.con.in_transaction)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM pedidos").fetchone()[0], antes)
+
+    def test_limite_do_dia_com_dois_pedidos_juntos(self):
+        import threading
+        self.con.execute("INSERT OR REPLACE INTO ajustes VALUES('ped_pedidos_por_dia', '1')")
+        self.con.commit()
+        arq = os.path.join(self.tmp.name, "banco.db")
+        destino = store.sqlite3.connect(arq)
+        self.con.backup(destino)
+        destino.close()
+        titulos = [("Halo 3", "Brazil"), ("Guitar Hero III - Legends of Rock", "USA · Rev 1")]
+        resultados, porta = [], threading.Barrier(2)
+
+        def pedir(titulo, rotulo):
+            c = store.conectar(arq)
+            try:
+                from app.catalog import catalogo
+                (jid,) = c.execute("SELECT id FROM jogos WHERE titulo=?", (titulo,)).fetchone()
+                v = next(x for x in catalogo.jogo(c, jid)["versoes"] if x["rotulo"] == rotulo)
+                porta.wait()
+                pedidos.criar(c, self.lucas, jid, v["chave"], self.qb)
+                resultados.append("ok")
+            except pedidos.ErroPedido as e:
+                resultados.append(str(e))
+            finally:
+                c.close()
+        ts = [threading.Thread(target=pedir, args=t) for t in titulos]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(sorted(resultados)[-1], "ok")
+        self.assertEqual(resultados.count("ok"), 1, resultados)
+
 
 class TestUsuarios(unittest.TestCase):
+    def test_limite_de_tentativas(self):
+        usuarios._falhas.clear()
+        for _ in range(usuarios.MAX_POR_NOME):
+            self.assertEqual(usuarios.espera_login("bruno", "1.2.3.4"), 0)
+            usuarios.registrar_login("bruno", "1.2.3.4", False)
+        self.assertGreater(usuarios.espera_login("BRUNO ", "5.6.7.8"), 0)      # mesmo usuário, outro endereço
+        self.assertEqual(usuarios.espera_login("lucas", "5.6.7.8"), 0)
+        usuarios._falhas.clear()
+        for i in range(usuarios.MAX_POR_IP):
+            usuarios.registrar_login(f"u{i}", "9.9.9.9", False)
+        self.assertGreater(usuarios.espera_login("outro", "9.9.9.9"), 0)       # um endereço tentando vários nomes
+        usuarios._falhas.clear()
+        usuarios.registrar_login("bruno", "1.1.1.1", False)
+        usuarios.registrar_login("bruno", "1.1.1.1", True)                    # acertou: zera o do usuário
+        self.assertEqual(usuarios._falhas.get(("nome", "bruno")), None)
+        usuarios._falhas.clear()
+
     def test_senha_e_sessao(self):
         con = store.conectar(":memory:")
         usuarios.criar(con, "bruno", "uma-senha-boa", True, "bruno")

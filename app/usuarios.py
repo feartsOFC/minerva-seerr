@@ -11,6 +11,7 @@ import hmac
 import os
 import secrets
 import sys
+import threading
 import time
 
 ESQUEMA = """
@@ -69,6 +70,47 @@ def trocar_senha(con, nome: str, senha: str):
         raise ValueError("usuário não existe")
     con.execute("DELETE FROM sessoes WHERE usuario_id=(SELECT id FROM usuarios WHERE nome=?)", (nome,))
     con.commit()
+
+
+# --- limite de tentativas (02/12/2026): cada tentativa custa um PBKDF2 de 240 mil iterações (~0,2 s de CPU do
+# iMac); sem limite dava para forçar senha e ainda ocupar a CPU. Em memória: reiniciar o app zera (aceitável).
+JANELA_S = 15 * 60
+MAX_POR_NOME = 5      # erros seguidos do mesmo usuário na janela
+MAX_POR_IP = 20       # erros de um mesmo endereço (qualquer usuário) na janela
+_falhas: dict = {}
+_trava_falhas = threading.Lock()
+
+
+def _recentes(chave, agora):
+    lista = [t for t in _falhas.get(chave, ()) if agora - t < JANELA_S]
+    if lista:
+        _falhas[chave] = lista
+    else:
+        _falhas.pop(chave, None)
+    return lista
+
+
+def espera_login(nome: str, ip: str | None) -> int:
+    """Segundos até poder tentar de novo (0 = pode tentar agora)."""
+    agora = time.time()
+    with _trava_falhas:
+        espera = 0
+        for chave, maximo in ((("nome", nome.strip().lower()), MAX_POR_NOME), (("ip", ip or "?"), MAX_POR_IP)):
+            lista = _recentes(chave, agora)
+            if len(lista) >= maximo:
+                espera = max(espera, int(lista[-maximo] + JANELA_S - agora) + 1)
+        return espera
+
+
+def registrar_login(nome: str, ip: str | None, ok: bool):
+    agora = time.time()
+    with _trava_falhas:
+        chave_nome = ("nome", nome.strip().lower())
+        if ok:
+            _falhas.pop(chave_nome, None)
+            return
+        for chave in (chave_nome, ("ip", ip or "?")):
+            _falhas.setdefault(chave, []).append(agora)
 
 
 def autenticar(con, nome: str, senha: str) -> dict | None:

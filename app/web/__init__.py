@@ -153,7 +153,13 @@ def tela_login(request: Request, erro: str = ""):
 def fazer_login(request: Request, nome: str = Form(...), senha: str = Form(...)):
     c = _con()
     try:
+        ip = request.client.host if request.client else None
+        espera = usuarios.espera_login(nome, ip)
+        if espera:
+            return tpl.TemplateResponse(request, "login.html", {"erro": f"Muitas tentativas erradas. Tente de novo em "
+                                                                f"{max(1, round(espera / 60))} min.", "nome": nome}, 429)
         u = usuarios.autenticar(c, nome.strip(), senha)
+        usuarios.registrar_login(nome, ip, bool(u))
         if not u:
             return tpl.TemplateResponse(request, "login.html", {"erro": "Usuário ou senha errados.", "nome": nome}, 401)
         token = usuarios.abrir_sessao(c, u["id"])

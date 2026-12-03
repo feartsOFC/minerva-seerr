@@ -74,6 +74,16 @@ def gb(n):
     return f"{n / 1e9:.1f} GB".replace(".", ",")
 
 
+def dentro(pasta, nome):
+    """Caminho de `nome` dentro de `pasta`, ou None se sair dela. O nome vem do app/qBit e este worker roda como
+    root no host: um "../" (torrent malformado, app comprometido) apagaria/copiaria arquivo de fora — e a raiz é
+    /proc/<pid>/root, de onde ".." chega ao host. Conferência por texto (normpath): o realpath de /proc/<pid>/root
+    resolveria para "/" e não serviria."""
+    base = os.path.normpath(pasta)
+    p = os.path.normpath(os.path.join(base, nome))
+    return p if p.startswith(base + os.sep) else None
+
+
 def local_do_arquivo(raiz, qbit_nome, tamanho):
     """O arquivo pode estar na pasta final ou na temporária do qBit (se o torrent ainda baixa outros)."""
     t = None
@@ -86,8 +96,8 @@ def local_do_arquivo(raiz, qbit_nome, tamanho):
     for pasta in (t.get("save_path"), t.get("download_path")):
         if not pasta:
             continue
-        p = os.path.join(raiz + pasta.rstrip("/"), qbit_nome)
-        if os.path.isfile(p) and os.path.getsize(p) == tamanho:
+        p = dentro(raiz + pasta.rstrip("/"), qbit_nome)
+        if p and os.path.isfile(p) and os.path.getsize(p) == tamanho:
             return p, None
     return None, "arquivo não encontrado no servidor com o tamanho certo"
 
@@ -108,7 +118,7 @@ def apagar_cancelados():
         t = info.get(x["infohash"])
         apagados = []
         for d in ((t.get("save_path"), t.get("download_path")) if t else ()):
-            p = os.path.join(raiz + d.rstrip("/"), x["qbit_nome"]) if d else None
+            p = dentro(raiz + d.rstrip("/"), x["qbit_nome"]) if d else None
             if p and os.path.isfile(p):
                 if not TESTE:
                     os.remove(p)
@@ -528,8 +538,9 @@ def main():
             for nome in r.get("apagar_arquivos", []):  # torrent ainda tem outros pedidos: apaga só este arquivo
                 for t in ARQ_TORRENT.get(nome, []):
                     for d in (t.get("save_path"), t.get("download_path")):
-                        if d and os.path.isfile(os.path.join(raiz + d.rstrip("/"), nome)):
-                            os.remove(os.path.join(raiz + d.rstrip("/"), nome))
+                        alvo = dentro(raiz + d.rstrip("/"), nome) if d else None
+                        if alvo and os.path.isfile(alvo):
+                            os.remove(alvo)
             mins = (time.time() - t0) / 60
             janela = pasta.replace("/", "\\")
             avisar(pid, f"💾 {rotulo}, pedido por {p['usuario']}, está no {pc['nome']} em `{janela}`"
@@ -554,16 +565,17 @@ def main():
                                "pararam e voltam quando este for entregue." if parados else
                                f"\n⏸️ Os próximos pedidos de {p['usuario']} só começam depois que este for entregue."))
 
+    if not TESTE:  # antes de desligar os PCs: um erro lá não pode fazer os avisos "1ª vez" se repetirem
+        os.makedirs(os.path.dirname(ESTADO), exist_ok=True)
+        vivos = {str(p["id"]) for p in pend}
+        tmp = ESTADO + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({k: v for k, v in est.items() if k in vivos}, f)
+        os.replace(tmp, ESTADO)
     if base.MODO_COPIA and not TESTE:
         base.MODO_COPIA.fim()  # retoma os torrents antes de desligar os PCs
     for chave in acordados:
-        base.ssh(base.PCS[chave], "shutdown.exe /s /t 120", timeout=60)
-        log(f"{base.PCS[chave]['nome']}: desligando (foi ligado pelo worker)")
-
-    if not TESTE:
-        os.makedirs(os.path.dirname(ESTADO), exist_ok=True)
-        vivos = {str(p["id"]) for p in pend}
-        json.dump({k: v for k, v in est.items() if k in vivos}, open(ESTADO, "w"))
+        base.desligar(base.PCS[chave])  # não desliga se alguém começou a usar; nunca levanta exceção
 
 
 if __name__ == "__main__":

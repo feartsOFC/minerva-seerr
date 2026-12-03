@@ -14,7 +14,7 @@ from .catalog import catalogo
 from .indexer import store, update
 from .meta import capas, retroachievements
 
-app = FastAPI(title="minerva-seerr", version="0.10.1")
+app = FastAPI(title="minerva-seerr", version="0.11.0")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")
@@ -269,9 +269,14 @@ def validar_igdb():
 
 @app.post("/api/login")
 def login(request: Request, resposta: Resp, nome: str = Body(...), senha: str = Body(...)):
+    ip = request.client.host if request.client else None
+    espera = usuarios.espera_login(nome, ip)
+    if espera:
+        raise HTTPException(429, f"muitas tentativas erradas; tente de novo em {espera} s", headers={"Retry-After": str(espera)})
     c = _con()
     try:
         u = usuarios.autenticar(c, nome, senha)
+        usuarios.registrar_login(nome, ip, bool(u))
         if not u:
             raise HTTPException(401, "usuário ou senha errados")
         token = usuarios.abrir_sessao(c, u["id"])
@@ -435,7 +440,26 @@ def worker_apagado(item_id: int):
 
 # --------------------------------------------------------------------------------------- laço de status
 
+def _aquecer():
+    """Primeira página depois de reiniciar levava ~2 s (banco frio no HD + plataformas + "Em alta"). Faz isso uma vez
+    no início, fora de qualquer requisição (02/12/2026)."""
+    t0 = time.time()
+    try:
+        c = _con()
+        try:
+            catalogo.plataformas(c)
+            web.em_alta(c)
+            for p in catalogo.plataformas(c):
+                web.em_alta(c, plataforma_id=p["id"], ra_primeiro=True)
+        finally:
+            c.close()
+        logging.getLogger("minerva.status").info("aquecido em %.1f s", time.time() - t0)
+    except Exception as e:  # noqa: BLE001 — só desempenho
+        logging.getLogger("minerva.status").warning("aquecimento falhou: %s", e)
+
+
 def _laco_status():
+    _aquecer()
     while True:
         try:
             c = _con()

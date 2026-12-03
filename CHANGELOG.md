@@ -2,6 +2,29 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.11.0] — 02/12/2026
+
+### Novo
+- Limite de tentativas de login: 5 senhas erradas seguidas do mesmo usuário (ou 20 de um mesmo endereço) em 15 min
+  bloqueiam novas tentativas até a janela passar (tela de login e `/api/login`, que responde 429 com `Retry-After`).
+  Cada tentativa custa um PBKDF2 de 240 mil iterações; sem limite dava para forçar senha e ocupar a CPU.
+
+### Mudou
+- A primeira página depois de reiniciar o app abre na hora: plataformas e ranking "Em alta" são calculados uma vez
+  quando o app sobe (antes a primeira visita levava ~2 s).
+- Worker de entrega: se alguém começou a usar o PC durante a cópia (sessão ativa com teclado/mouse nos últimos
+  15 min), o PC que o worker ligou **não** é desligado no fim.
+
+### Corrigido
+- Envio ao qBit que falha no meio (pedido com vários torrents, como o cartão R36S): os arquivos que já tinham sido
+  ligados eram deixados baixando sem dono; agora são desligados.
+- Dois pedidos feitos ao mesmo tempo (dois cliques, duas abas) podiam passar juntos do limite de pedidos do dia e da
+  checagem de duplicado; a checagem e a gravação agora são uma operação só.
+- Worker de entrega: só apaga/copia arquivos que estão de fato dentro da pasta do qBit (um nome com `../` vindo do
+  torrent ou do app não sai mais dela).
+- Worker de entrega: erro ao desligar o PC no fim da rodada não impede mais de gravar o estado (os avisos de
+  "primeira vez" não se repetem a cada 5 min).
+
 ## [0.10.1] — 02/12/2026
 
 ### Mudou
