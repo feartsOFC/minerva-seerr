@@ -89,6 +89,9 @@ Dreamcast, Saturn, Virtual Boy, Neo Geo CD) rodam só parte dos jogos. Cada plat
 arquivo (os de CD vêm em `.zip` e precisam ser descompactados ou convertidos para `.chd`). A lista fica em
 `app/catalog/r36s.py`.
 
+Toda entrega de jogo do R36S leva a arte pronta para o ArkOS: `downloaded_images/<rom>.png` (640×480, tela do jogo +
+capa) e a entrada no `gamelist.xml` da pasta (mesclado com o que já existe). Basta copiar a pasta para o cartão.
+
 ![Aba R36S](docs/img/r36s.jpg)
 
 ## Aba Xbox 360

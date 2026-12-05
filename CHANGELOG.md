@@ -2,6 +2,18 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.12.0] — 04/12/2026
+
+### Novo
+- Arte do R36S nas entregas: todo jogo de console do R36S (pedido avulso ou cartão) chega com
+  `downloaded_images/<nome da ROM>.png` e entra no `gamelist.xml` da pasta, pronto para o EmulationStation do ArkOS.
+  A imagem segue o padrão "mix" 640×480 (a tela do R36S): tela do jogo no alto à direita, capa embaixo à esquerda com
+  sombra, fundo transparente, PNG com paleta (~40–80 KB). Telas do libretro-thumbnails; capa = a que o Minerva já
+  mostra. Sem tela, vai só a capa, centralizada.
+- `gamelist.xml` mesclado: jogo que já estava é atualizado sem perder vezes jogado/favorito; entrada de arquivo que
+  não existe mais na pasta sai. Jogo de vários discos aparece pelo `.m3u`, com os `.chd` escondidos.
+- Se a arte falhar, a ROM é entregue do mesmo jeito e o aviso no Discord diz que a arte ficou para depois.
+
 ## [0.11.0] — 02/12/2026
 
 ### Novo

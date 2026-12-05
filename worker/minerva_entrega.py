@@ -8,6 +8,7 @@ Para cada pedido BAIXADO no app:
     (DLCs em .../DLC/<jogo>, title updates em .../Updates/<jogo>), confere o tamanho e depois o SHA-256 de cada um;
   - avisa o app (que tira o arquivo do torrent, ou apaga o torrent se ninguém mais usa) e apaga do disco do
     servidor o que o app liberou;
+  - jogo de console do R36S: grava a arte 640×480 (downloaded_images/) e põe o jogo no gamelist.xml da pasta;
   - desliga o PC se foi o worker que ligou; avisa no #pedidos-torrent pelo bot do torrentbot.
 
 Reaproveita as funções do worker do pedidos-torrent (mesmo config.json dos PCs) e usa o MESMO lock no cron, para
@@ -25,8 +26,11 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 ARGS = sys.argv[1:]
@@ -56,6 +60,18 @@ def app(caminho, corpo=None):
                                  headers={"X-Minerva-Token": CFG["token"], "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read() or b"null")
+
+
+def app_bytes(caminho):
+    """GET binário no app (arte do R36S). None se o app responder 404."""
+    req = urllib.request.Request(APP + caminho, headers={"X-Minerva-Token": CFG["token"]})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
 
 
 def relatar(pid, status, mensagem=None, destino=None, falhou=False, conferido=None):
@@ -259,6 +275,7 @@ def converter(p, locais):
     saida = os.path.join(tmp, "saida")
     os.makedirs(saida)
     chds: dict = {}                                     # subpasta → [nomes .chd] (para o .m3u)
+    p["_saidas"] = saidas = {}                          # caminho de origem → nomes finais (gamelist do R36S)
     for n, (c, t, sub, fmt) in enumerate(alvo):
         extr = os.path.join(tmp, f"zip{n}")
         os.makedirs(extr)
@@ -280,6 +297,7 @@ def converter(p, locais):
                 out = os.path.join(dest, os.path.splitext(os.path.basename(f))[0] + ".chd")
                 _rodar(["chdman", "createcd", "-i", f, "-o", out], "chdman")
                 chds.setdefault(sub, []).append(os.path.basename(out))
+                saidas.setdefault(c, []).append(os.path.basename(out))
         elif fmt == "god":
             isos = achados(".iso")
             if not isos:
@@ -303,8 +321,12 @@ def converter(p, locais):
             grupos.setdefault(_sem_disco(os.path.splitext(x)[0]), []).append(x)
         for base_nome, discos in grupos.items():
             if len(discos) > 1:
-                with open(os.path.join(saida, sub, nome_seguro(base_nome) + ".m3u"), "w", encoding="utf-8", newline="\n") as f:
+                m3u = nome_seguro(base_nome) + ".m3u"
+                with open(os.path.join(saida, sub, m3u), "w", encoding="utf-8", newline="\n") as f:
                     f.write("\n".join(sorted(discos)) + "\n")
+                for c, nomes_c in saidas.items():      # o jogo aparece pelo .m3u; os discos ficam escondidos
+                    if set(nomes_c) & set(discos):
+                        saidas[c] = [m3u] + [f"!{x}" for x in nomes_c]
     return tmp, saida
 
 
@@ -408,6 +430,115 @@ def copiar(pc, arquivos_host, destino):
         raise RuntimeError(f"{len(erradas)} arquivo(s) não conferem no PC (ex.: {erradas[0]})")
 
 
+# ---------- arte e gamelist.xml do R36S (ArkOS / EmulationStation) ----------
+PASTA_ARTE = "downloaded_images"
+
+
+def mesclar_gamelist(antigo, entradas, existentes):
+    """gamelist.xml novo (bytes). `antigo` = o que já estava na pasta (bytes ou None); `entradas` = [{"path", "name",
+    "image", "hidden"}]; `existentes` = nomes dos arquivos que estão na pasta. Jogo que já estava é atualizado (nome,
+    imagem) sem perder o resto (vezes jogado, favorito...); entrada de arquivo que não existe mais na pasta sai (os
+    gamelists de pacotes prontos listam centenas de jogos que não estão lá)."""
+    raiz = None
+    if antigo:
+        try:
+            raiz = ET.fromstring(antigo)
+        except ET.ParseError:
+            raiz = None
+    if raiz is None or raiz.tag != "gameList":
+        raiz = ET.Element("gameList")
+    novas = {e["path"]: e for e in entradas}
+    for g in list(raiz.findall("game")):
+        caminho = (g.findtext("path") or "").strip()
+        nome = caminho[2:] if caminho.startswith("./") else caminho
+        if caminho in novas:
+            continue
+        if nome and "/" not in nome and nome not in existentes:
+            raiz.remove(g)
+    por_caminho = {(g.findtext("path") or "").strip(): g for g in raiz.findall("game")}
+    for e in novas.values():
+        g = por_caminho.get(e["path"])
+        if g is None:
+            g = ET.SubElement(raiz, "game")
+            ET.SubElement(g, "path").text = e["path"]
+        for campo in ("name", "image", "hidden"):
+            valor = e.get(campo)
+            filho = g.find(campo)
+            if valor:
+                if filho is None:
+                    filho = ET.SubElement(g, campo)
+                filho.text = valor
+            elif filho is not None and campo == "hidden":
+                g.remove(filho)
+    ET.indent(raiz, "  ")
+    return b'<?xml version="1.0"?>\n' + ET.tostring(raiz, encoding="utf-8") + b"\n"
+
+
+def entradas_r36s(locais, info_arte):
+    """Por pasta (subpasta do pedido): [(rom, título, jogo_id, escondido)]. `locais` = [(caminho, tam, sub, conv)];
+    `info_arte` = caminho → (jogo_id, título); `saidas` (do converter) = caminho → nomes finais."""
+    pastas: dict = {}
+    for c, _, sub, _ in locais:
+        if c not in info_arte:
+            continue
+        jid, titulo = info_arte[c]
+        for nome in info_arte.get(("saidas", c)) or [os.path.basename(c)]:
+            lista = pastas.setdefault(sub, [])
+            if all(x[0] != nome.lstrip("!") for x in lista):  # os 2 discos apontam para o mesmo .m3u
+                lista.append((nome.lstrip("!"), titulo, jid, nome.startswith("!")))
+    return pastas
+
+
+def entregar_arte(pc, pasta, pastas):
+    """Grava downloaded_images/<rom>.png e o gamelist.xml em cada pasta. → (com arte, sem arte). Nunca derruba a
+    entrega: quem chama pega a exceção e só avisa."""
+    com, sem = 0, []
+    for sub, roms in pastas.items():
+        destino = pasta + ("/" + sub if sub else "")
+        alvo = destino.replace("'", "''")
+        with tempfile.TemporaryDirectory(prefix="minerva-arte-") as tmp:
+            imgs, entradas, cache = [], [], {}
+            for rom, titulo, jid, escondido in roms:
+                base_rom = os.path.splitext(rom)[0]
+                e = {"path": f"./{rom}", "name": titulo if not escondido else base_rom}
+                if escondido:
+                    e["hidden"] = "true"
+                else:
+                    if jid not in cache:
+                        cache[jid] = app_bytes(f"/api/worker/arte/{jid}")
+                    if cache[jid]:
+                        arq = os.path.join(tmp, base_rom + ".png")
+                        with open(arq, "wb") as f:
+                            f.write(cache[jid])
+                        imgs.append((arq, len(cache[jid])))
+                        e["image"] = f"./{PASTA_ARTE}/{base_rom}.png"
+                        com += 1
+                    else:
+                        sem.append(titulo)
+                entradas.append(e)
+            if imgs:
+                copiar(pc, imgs, f"{destino}/{PASTA_ARTE}")
+            r = base.ps(pc, f"$f = Join-Path '{alvo}' 'gamelist.xml'; if (Test-Path -LiteralPath $f) "
+                            "{ [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) }; '---'; "
+                            f"Get-ChildItem -File -LiteralPath '{alvo}' | % {{ $_.Name }}")
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip()[-200:])
+            antes, _, lista = r.stdout.partition("---")
+            import base64
+            antigo = base64.b64decode("".join(antes.split())) if antes.strip() else None
+            existentes = {l.strip() for l in lista.splitlines() if l.strip()}
+            novo = os.path.join(tmp, "gamelist.xml.minerva")
+            with open(novo, "wb") as f:
+                f.write(mesclar_gamelist(antigo, entradas, existentes))
+            base.ps(pc, f"Remove-Item -LiteralPath (Join-Path '{alvo}' 'gamelist.xml.minerva') -Force -ErrorAction SilentlyContinue")
+            copiar(pc, [(novo, os.path.getsize(novo))], destino)
+            r = base.ps(pc, f"Move-Item -LiteralPath (Join-Path '{alvo}' 'gamelist.xml.minerva') "
+                            f"-Destination (Join-Path '{alvo}' 'gamelist.xml') -Force")
+            if r.returncode:
+                raise RuntimeError(f"gamelist.xml: {r.stderr.strip()[-200:]}")
+    return com, sem
+
+
 def enviar_agenda(dias=4):
     """Faixas bloqueadas dos próximos dias (já com feriados) + velocidade da cópia → previsão de chegada no app."""
     hoje = dt.date.today()
@@ -476,13 +607,15 @@ def main():
                 if not TESTE:
                     avisar(pid, f"🕔 {rotulo}, pedido por {p['usuario']}, já baixou e vai para o {pc['nome']} depois do {motivo}.")
             continue
-        locais, problema = [], None
+        locais, problema, info_arte = [], None, {}
         for a in p["arquivos"]:
             caminho, problema = local_do_arquivo(raiz, a["qbit_nome"], a["tamanho"])
             if not caminho:
                 break
             conv = a.get("converter") or (fmt if fmt in ("chd", "god", "xex") and not a.get("subpasta") else None)  # app antigo
             locais.append((caminho, a["tamanho"], a.get("subpasta") or "", conv))
+            if a.get("arte_jogo"):
+                info_arte[caminho] = (a["arte_jogo"], a.get("arte_nome") or p["titulo"])
         if problema:
             log(f"#{pid}: {problema} — {p['titulo']}")
             if "movendo" not in problema and primeira_vez(pid, "sumiu"):
@@ -534,6 +667,19 @@ def main():
                 copiar(pc, [(c, t) for c, t, s, _ in normais if s == sub], pasta + ("/" + sub if sub else ""))
             for sub in subs:  # depois de tudo copiado: confere byte a byte (SHA-256)
                 conferir_hash(pc, [(c, t) for c, t, s, _ in normais if s == sub], pasta + ("/" + sub if sub else ""))
+            nota_arte = ""
+            if info_arte:  # R36S: arte 640×480 + gamelist.xml; se falhar, a entrega vale do mesmo jeito
+                try:
+                    for c in info_arte.copy():
+                        if c in p.get("_saidas", {}) and saida_conv:
+                            info_arte[("saidas", c)] = p["_saidas"][c]
+                    com, sem = entregar_arte(pc, pasta, entradas_r36s(locais, info_arte))
+                    nota_arte = (f" Arte do R36S e gamelist.xml prontos ({com} jogo(s))" +
+                                 (f"; sem imagem: {', '.join(sem[:5])}{'…' if len(sem) > 5 else ''}" if sem else "") + ".")
+                    log(f"#{pid}: arte R36S {com} ok, {len(sem)} sem imagem")
+                except Exception as e:  # noqa: BLE001
+                    log(f"#{pid}: arte R36S falhou: {e}")
+                    nota_arte = " ⚠️ A arte do R36S/gamelist.xml não foi gravada desta vez."
             r = relatar(pid, "entregue", destino=pasta, conferido="sha256")
             for nome in r.get("apagar_arquivos", []):  # torrent ainda tem outros pedidos: apaga só este arquivo
                 for t in ARQ_TORRENT.get(nome, []):
@@ -545,7 +691,8 @@ def main():
             janela = pasta.replace("/", "\\")
             avisar(pid, f"💾 {rotulo}, pedido por {p['usuario']}, está no {pc['nome']} em `{janela}`"
                         + (" (DLC/atualizações nas subpastas DLC e Updates)" if fmt != "cartao" and any(x[2] for x in locais) else "") + " "
-                        f"({len(locais)} arquivo(s), {gb(p['tamanho'])}, {mins:.0f} min, conferido por SHA-256). Apagado do servidor." + nota_conv)
+                        f"({len(locais)} arquivo(s), {gb(p['tamanho'])}, {mins:.0f} min, conferido por SHA-256). Apagado do servidor." + nota_conv
+                        + nota_arte)
             log(f"#{pid}: ok em {mins:.0f} min → {pasta}")
             est.pop(str(pid), None)
             if tmp_conv:

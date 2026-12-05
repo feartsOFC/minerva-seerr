@@ -32,6 +32,8 @@ app/
   pedidos.py         limites, envio ao qBit, sincronização, liberação, API do worker, pedido de cartão
   previsao.py        previsão de chegada no PC (fila de download + faixas bloqueadas do worker)
   conversao.py       formatos de entrega (original / .chd / GOD) por plataforma
+  meta/arte_r36s.py  arte "mix" 640×480 do R36S (tela do libretro + capa escolhida; cache em data/capas/NNN/<id>-r36s-*.png),
+                     servida ao worker em GET /api/worker/arte/{jogo}; o worker grava downloaded_images/ e mescla o gamelist.xml
   meta/retroachievements.py  jogadores por jogo no RetroAchievements (Web API Key do usuário; 1 chamada/s,
                      cache de 30 dias em ra_jogadores; jogos.ra_id/ra_conquistas/ra_jogadores)
   qbit.py            cliente da Web API v2 do qBittorrent

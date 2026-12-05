@@ -668,13 +668,34 @@ def entregas_pendentes(con) -> list:
             continue
         donos.add(uid)
         p = pedido(con, pid)
+        artes = arte_dos_arquivos(con, p)
         saida.append({"id": pid, "usuario": p["usuario"], "pc": p["pc"], "titulo": p["titulo"],
                       "plataforma": p["plataforma"], "versao": p["versao_rotulo"], "tamanho": p["tamanho"],
                       "destino_relativo": destino_pc(con, p["sistema"]), "formato": p.get("formato") or "original",
                       "arquivos": [{"infohash": f["infohash"], "qbit_nome": f["qbit_nome"], "tamanho": f["tamanho"],
                                     "nome": f["caminho"].rsplit("/", 1)[-1], "subpasta": f.get("subpasta") or "",
-                                    "converter": f.get("converter")}
+                                    "converter": f.get("converter"),
+                                    **artes.get((f["colecao_id"], f["so"]), {})}
                                    for f in p["arquivos"]]})
+    return saida
+
+
+def arte_dos_arquivos(con, p: dict) -> dict:
+    """{(colecao_id, so): {"arte_jogo": id, "arte_nome": título}} dos arquivos que são o jogo em si num console do
+    R36S (pedido avulso ou cartão). O worker baixa a arte (GET /api/worker/arte/<id>) e monta o gamelist.xml.
+    Fica de fora: DLC/atualização (subpasta própria), jogo-pai e BIOS do arcade (outro jogo), console que não roda."""
+    from .catalog import r36s
+    saida = {}
+    for f in p["arquivos"]:
+        sub = f.get("subpasta") or ""
+        if sub and "/roms/" not in sub:
+            continue
+        r = con.execute("SELECT j.id, j.titulo, pl.sistema FROM arquivos a JOIN jogos j ON j.id=a.jogo_id "
+                        "JOIN plataformas pl ON pl.id=j.plataforma_id WHERE a.colecao_id=? AND a.idx=?",
+                        (f["colecao_id"], f["so"])).fetchone()
+        if not r or not r36s.info(r[2]) or (p["jogo_id"] and r[0] != p["jogo_id"]):
+            continue
+        saida[(f["colecao_id"], f["so"])] = {"arte_jogo": r[0], "arte_nome": r[1]}
     return saida
 
 

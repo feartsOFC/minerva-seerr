@@ -14,7 +14,7 @@ from .catalog import catalogo
 from .indexer import store, update
 from .meta import capas, retroachievements
 
-app = FastAPI(title="minerva-seerr", version="0.11.0")
+app = FastAPI(title="minerva-seerr", version="0.12.0")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")
@@ -388,6 +388,20 @@ def worker_entregas():
     c = _con()
     try:
         return pedidos.entregas_pendentes(c)
+    finally:
+        c.close()
+
+
+@app.get("/api/worker/arte/{jogo_id}", dependencies=[Depends(worker_autorizado)])
+def worker_arte(jogo_id: int):
+    """Arte "mix" 640×480 do R36S (app/meta/arte_r36s.py) para o worker gravar em downloaded_images/."""
+    from .meta import arte_r36s
+    c = _con()
+    try:
+        arq = arte_r36s.obter(c, jogo_id)
+        if not arq:
+            raise HTTPException(404, "sem capa nem tela para este jogo")
+        return FileResponse(arq, media_type="image/png")
     finally:
         c.close()
 

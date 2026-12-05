@@ -63,6 +63,15 @@ class TestCartao(unittest.TestCase):
         pastas = {(f["caminho"].rsplit("/", 1)[-1], f["subpasta"].split("/", 1)[1], f["converter"]) for f in p["arquivos"]}
         self.assertIn(("Final Fantasy VII (USA) (Disc 2).zip", "roms/psx", "chd"), pastas)   # os 2 discos, CD → .chd
         self.assertIn(("Super Mario World (USA).zip", "roms/snes", None), pastas)
+        artes = pedidos.arte_dos_arquivos(self.con, p)                              # arte 640×480 + gamelist.xml
+        self.assertEqual(len(artes), len(p["arquivos"]))
+        self.assertEqual(sorted({a["arte_nome"] for a in artes.values()}),
+                         ["Chrono Trigger", "Crash Bandicoot", "Final Fantasy VII", "Obscuro", "Raro", "Super Mario World"])
+        smw = self.con.execute("SELECT id FROM jogos WHERE titulo='Super Mario World'").fetchone()[0]
+        avulso = {**p, "jogo_id": smw}                                               # pedido avulso: só o próprio jogo
+        self.assertEqual([a["arte_nome"] for a in pedidos.arte_dos_arquivos(self.con, avulso).values()], ["Super Mario World"])
+        dlc = {**p, "arquivos": [{**f, "subpasta": "DLC/x"} for f in p["arquivos"]]}
+        self.assertEqual(pedidos.arte_dos_arquivos(self.con, dlc), {})               # DLC/atualização: sem arte
         self.con.execute("INSERT INTO ajustes VALUES('ped_cartao_max_gb', '0')")
         with self.assertRaises(pedidos.ErroPedido):
             pedidos.criar_cartao(self.con, u, ids)                                     # passa do teto
