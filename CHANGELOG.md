@@ -2,6 +2,22 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.12.1] — 04/12/2026
+
+### Corrigido
+- Arte do R36S: jogo cuja capa não veio do libretro (ex.: Final Fantasy VII, capa do LaunchBox) saía só com a capa,
+  sem a tela do jogo. Agora a tela também é procurada pelo nome do arquivo da ROM (Redump/No-Intro usam os nomes do
+  libretro) e, no arcade, pelo título do jogo.
+- Tela que no libretro é um atalho para outro arquivo (ex.: "Final Fantasy VII (USA) (Disc 1)" → "Final Fantasy VII
+  (USA)") não era baixada: o nome do destino ia com espaços sem codificar. As artes já guardadas são refeitas.
+
+### Testes
+- Entrega da arte de ponta a ponta contra um "PC falso" (`tests/pc_falso.py`, pasta local que entende os comandos
+  PowerShell do worker): cartão com vários discos (.m3u + discos escondidos), nomes com apóstrofo e `&`, mescla com o
+  gamelist.xml que já existia, segunda entrega sem duplicar, jogo sem arte, PC que falha.
+- Tamanhos de tela de cada console (NES, GBA, GB, PS1, arcade vertical, HD) cabendo na caixa sem cobrir a capa.
+- Contrato app × worker (campos `arte_jogo`/`arte_nome` e a rota `/api/worker/arte/{id}`).
+
 ## [0.12.0] — 04/12/2026
 
 ### Novo

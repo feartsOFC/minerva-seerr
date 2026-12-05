@@ -58,9 +58,11 @@ class TestCompor(unittest.TestCase):
 
         def baixar(url):
             urls.append(url)
-            if "Named_Snaps/Zelda%20_%20Link.png" in url:
+            if any(c in url for c in " <>\""):                                     # o urllib de verdade recusa
+                raise ValueError("URL can't contain control characters")
+            if url.endswith("Named_Snaps/Zelda%20_%20Link.png"):
                 return b"Outro Nome (USA).png"                                    # symlink: o conteúdo é o caminho
-            if url.endswith("Named_Snaps/Outro%20Nome%20%28USA%29.png") or url.endswith("Named_Snaps/Outro Nome (USA).png"):
+            if url.endswith("Named_Snaps/Outro%20Nome%20%28USA%29.png"):
                 return png(10, 10)
             raise OSError("404")
         self.assertEqual(arte_r36s.baixar_snap("Nintendo_-_Game_Boy", "Zelda & Link", baixar)[:4], arte_r36s.PNG)
@@ -147,3 +149,194 @@ class TestGamelist(unittest.TestCase):
         self.assertEqual(p["roms/snes"], [("SMW.zip", "Super Mario World", 2, False)])   # BIOS sem arte
         self.assertIn(("FF7.m3u", "Final Fantasy VII", 1, False), p["roms/psx"])
         self.assertIn(("FF7 (Disc 2).chd", "Final Fantasy VII", 1, True), p["roms/psx"])
+
+
+class TestFormatos(unittest.TestCase):
+    """Telas de cada console cabem na caixa delas (alto à direita) e não passam por cima da capa."""
+
+    def test_tamanhos_de_tela_dos_consoles(self):
+        for w, h in ((256, 240), (240, 160), (160, 144), (320, 240), (640, 480), (224, 288), (512, 448), (1280, 720)):
+            with self.subTest(tela=(w, h)):
+                dados = arte_r36s.compor(png(w, h, (250, 0, 0, 255)), png(480, 640, (0, 0, 250, 255)))
+                _, rgba = abrir(dados)
+                self.assertEqual(rgba.size, (640, 480))
+                self.assertLess(len(dados), 120_000)
+                vermelho = [(x, y) for x in range(0, 640, 8) for y in range(0, 480, 8) if rgba.getpixel((x, y))[0] > 200
+                            and rgba.getpixel((x, y))[2] < 50]
+                self.assertTrue(vermelho)
+                self.assertGreaterEqual(min(x for x, _ in vermelho), 640 - 560)           # dentro da caixa da tela
+                self.assertLessEqual(max(y for _, y in vermelho), 420)
+                self.assertPerto(rgba.getpixel((40, 440)), (0, 0, 250))                   # capa por cima, inteira
+
+    def assertPerto(self, px, cor):
+        self.assertTrue(all(abs(a - b) <= 4 for a, b in zip(px, cor)) and px[3] == 255, px)
+
+    def test_imagem_quebrada_nao_derruba(self):
+        with self.assertRaises(Exception):
+            arte_r36s.compor(b"nao e imagem", None)                                 # obter() pega e devolve None
+
+
+class TestNomesLibretro(unittest.TestCase):
+    """Sem casamento certo do libretro, a tela é buscada pelo nome do arquivo (Redump/No-Intro) e, no arcade, pelo título."""
+
+    def setUp(self):
+        from app.indexer.torrent import ler_torrent, nome_colecao
+        from tests.util import torrent_sintetico
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = mock.patch.object(config, "PASTA_CAPAS", self.tmp.name)
+        self.p.start()
+        self.con = store.conectar(":memory:")
+        ps1 = ["Minerva_Myrient", "Redump", "Sony - PlayStation"]
+        url = "https://cdn.example/Minerva_Myrient%20-%20Redump%20-%20Sony%20-%20PlayStation.torrent"
+        dados, _ = torrent_sintetico([(ps1 + ["Final Fantasy VII (USA) (Disc 1).zip"], 600, None),
+                                      (ps1 + ["Final Fantasy VII (USA) (Disc 2).zip"], 600, None)])
+        store.gravar_colecao(self.con, url, nome_colecao(url), "/x", ler_torrent(dados))
+        self.ff7 = self.con.execute("SELECT id FROM jogos WHERE titulo='Final Fantasy VII'").fetchone()[0]
+        self.con.execute("UPDATE jogos SET capa_fonte='launchbox', capa_ref='ff7.jpg' WHERE id=?", (self.ff7,))
+        pid = catalogo.garantir_plataforma(self.con, "Arcade - FinalBurn Neo")
+        self.con.execute("INSERT INTO jogos(id, plataforma_id, chave, titulo, qtd_versoes) VALUES(90, ?, 'c', 'Choky! Choky!', 1)", (pid,))
+        self.con.commit()
+
+    def tearDown(self):
+        self.p.stop()
+        self.con.close()
+        self.tmp.cleanup()
+
+    def test_nomes(self):
+        self.assertEqual(arte_r36s.nomes_libretro(self.con, self.ff7), ["Final Fantasy VII (USA) (Disc 1)"])
+        self.assertEqual(arte_r36s.nomes_libretro(self.con, 90), ["Choky! Choky!"])
+        self.assertEqual(arte_r36s.nomes_libretro(self.con, 999), [])
+        capas.propor(self.con, self.ff7, "libretro", "Final Fantasy VII (USA) (Disc 1)")
+        self.assertEqual(arte_r36s.nomes_libretro(self.con, self.ff7), ["Final Fantasy VII (USA) (Disc 1)"])  # sem repetir
+
+    def test_tela_pelo_nome_do_arquivo(self):
+        def baixar(url):
+            if "Named_Snaps/Final%20Fantasy%20VII%20%28USA%29%20%28Disc%201%29.png" in url:
+                return png(320, 240, (250, 0, 0, 255))
+            if "launchbox" in url or "gamesdb" in url:
+                return png(300, 300, (0, 0, 250, 255))
+            raise OSError("404")
+        arq = arte_r36s.obter(self.con, self.ff7, baixar=baixar)
+        _, rgba = abrir(open(arq, "rb").read())
+        self.assertGreater(rgba.getpixel((630, 10))[0], 200)                       # tela achada e montada
+
+
+def _worker_entrega(pc, artes):
+    fonte = open(WORKER, encoding="utf-8").read()
+    nomes = {"mesclar_gamelist", "entradas_r36s", "entregar_arte", "PASTA_ARTE"}
+    nos = [n for n in ast.parse(fonte).body if (isinstance(n, ast.FunctionDef) and n.name in nomes)
+           or (isinstance(n, ast.Assign) and any(getattr(t, "id", None) in nomes for t in n.targets))]
+    pedidas = []
+
+    def app_bytes(caminho):
+        pedidas.append(caminho)
+        return artes.get(int(caminho.rsplit("/", 1)[-1]))
+    from types import SimpleNamespace
+    ns = {"os": os, "ET": ET, "tempfile": tempfile, "base": SimpleNamespace(ps=pc.ps), "copiar": pc.copiar,
+          "app_bytes": app_bytes}
+    exec(compile(ast.Module(body=nos, type_ignores=[]), "worker", "exec"), ns)
+    return ns, pedidas
+
+
+@unittest.skipUnless(os.path.exists(WORKER), "worker não está na imagem")
+class TestEntregaNoPC(unittest.TestCase):
+    """entregar_arte de ponta a ponta contra um PC falso (pasta local que entende os comandos do worker)."""
+    RAIZ = "E:/torrents/Jogos/Minerva"
+    CARTAO = "Cartao R36S 04-12-2026/roms"
+
+    def setUp(self):
+        from tests.pc_falso import PCFalso
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pc = PCFalso(self.tmp.name)
+        self.arte = arte_r36s.compor(png(256, 224), png(300, 400))
+        self.w, self.pedidas = _worker_entrega(self.pc, {1: self.arte, 2: self.arte, 3: self.arte, 4: None})
+        self.locais, self.info = [], {}
+        for jid, titulo, sub, arqs, saidas in (
+                (1, "Final Fantasy VII", "psx", ["FF7 (Disc 1).zip", "FF7 (Disc 2).zip"],
+                 lambda a: ["Final Fantasy VII (USA).m3u", "!" + a[:-4] + ".chd"]),
+                (2, "Bomberman '93", "pcengine", ["Bomberman '93 (USA).zip"], None),
+                (3, "Mario & Luigi", "gba", ["Mario & Luigi - Superstar Saga (USA).zip"], None),
+                (4, "Sem Arte Nenhuma", "gba", ["Sem Arte (Brazil).zip"], None)):
+            for a in arqs:
+                c = f"/host/{a}"
+                self.locais.append((c, 1, f"{self.CARTAO}/{sub}", "chd" if saidas else None))
+                self.info[c] = (jid, titulo)
+                if saidas:
+                    self.info[("saidas", c)] = saidas(a)
+        self.locais.append(("/host/BIOS (World).zip", 1, f"{self.CARTAO}/gba", None))      # sem arte (BIOS/pai)
+        for c, _, sub, _ in self.locais:                                                 # o que a cópia já gravou
+            pasta = self.pc.local(f"{self.RAIZ}/{sub}")
+            os.makedirs(pasta, exist_ok=True)
+            for n in self.info.get(("saidas", c)) or [os.path.basename(c)]:
+                open(os.path.join(pasta, n.lstrip("!")), "w").close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def entregar(self):
+        return self.w["entregar_arte"]("pc", self.RAIZ, self.w["entradas_r36s"](self.locais, self.info))
+
+    def gamelist(self, sub):
+        raiz = ET.parse(self.pc.local(f"{self.RAIZ}/{self.CARTAO}/{sub}/gamelist.xml")).getroot()
+        return {g.findtext("path"): g for g in raiz.findall("game")}
+
+    def test_cartao_completo(self):
+        com, sem = self.entregar()
+        self.assertEqual((com, sem), (3, ["Sem Arte Nenhuma"]))
+        self.assertEqual(sorted(self.pedidas), ["/api/worker/arte/1", "/api/worker/arte/2", "/api/worker/arte/3",
+                                                "/api/worker/arte/4"])                 # uma vez por jogo (FF7: 2 discos)
+        psx = self.gamelist("psx")
+        self.assertEqual(psx["./Final Fantasy VII (USA).m3u"].findtext("image"),
+                         "./downloaded_images/Final Fantasy VII (USA).png")
+        self.assertEqual([psx[f"./FF7 (Disc {i}).chd"].findtext("hidden") for i in (1, 2)], ["true", "true"])
+        self.assertEqual(len(psx), 3)
+        pce = self.gamelist("pcengine")["./Bomberman '93 (USA).zip"]                     # apóstrofo no caminho
+        self.assertEqual(pce.findtext("name"), "Bomberman '93")
+        gba = self.gamelist("gba")
+        self.assertEqual(gba["./Mario & Luigi - Superstar Saga (USA).zip"].findtext("name"), "Mario & Luigi")
+        self.assertIsNone(gba["./Sem Arte (Brazil).zip"].find("image"))                  # entra, sem imagem
+        self.assertNotIn("./BIOS (World).zip", gba)
+        for sub, img in (("psx", "Final Fantasy VII (USA).png"), ("pcengine", "Bomberman '93 (USA).png"),
+                         ("gba", "Mario & Luigi - Superstar Saga (USA).png")):
+            arq = self.pc.local(f"{self.RAIZ}/{self.CARTAO}/{sub}/downloaded_images/{img}")
+            self.assertEqual(open(arq, "rb").read(), self.arte)
+        self.assertFalse(any("não conhece" in c for c in self.pc.comandos))
+        self.assertFalse(os.path.exists(self.pc.local(f"{self.RAIZ}/{self.CARTAO}/gba/gamelist.xml.minerva")))
+
+    def test_de_novo_nao_duplica_e_preserva_o_que_ja_existia(self):
+        pasta = self.pc.local(f"{self.RAIZ}/{self.CARTAO}/gba")
+        open(os.path.join(pasta, "Zelda (USA).gba"), "w").close()
+        with open(os.path.join(pasta, "gamelist.xml"), "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0"?><gameList><game><path>./Zelda (USA).gba</path><name>Zelda</name>'
+                    '<favorite>true</favorite></game><game><path>./Apagado.zip</path><name>X</name></game></gameList>')
+        self.entregar()
+        antes = open(os.path.join(pasta, "gamelist.xml"), "rb").read()
+        self.entregar()
+        self.assertEqual(open(os.path.join(pasta, "gamelist.xml"), "rb").read(), antes)   # idempotente
+        gba = self.gamelist("gba")
+        self.assertEqual(gba["./Zelda (USA).gba"].findtext("favorite"), "true")
+        self.assertNotIn("./Apagado.zip", gba)
+        self.assertEqual(len(gba), 3)
+
+    def test_pc_que_falha_levanta(self):
+        def falha(pc, script, timeout=300):
+            from types import SimpleNamespace
+            return SimpleNamespace(returncode=1, stdout="", stderr="Acesso negado")
+        self.w["base"].ps = falha
+        with self.assertRaises(RuntimeError):                                             # main() pega e só avisa
+            self.entregar()
+
+
+@unittest.skipUnless(os.path.exists(WORKER), "worker não está na imagem")
+class TestContratoAppWorker(unittest.TestCase):
+    """O app manda arte_jogo/arte_nome por arquivo e a rota /api/worker/arte/{id}; o worker tem que usar os mesmos."""
+
+    def test_campos_e_rota(self):
+        fonte = open(WORKER, encoding="utf-8").read()
+        for trecho in ('a.get("arte_jogo")', 'a.get("arte_nome")', '"/api/worker/arte/', "entregar_arte(pc, pasta",
+                       'p["_saidas"]'):
+            self.assertIn(trecho, fonte)
+        app_fonte = open(os.path.join(AQUI, "..", "app", "pedidos.py"), encoding="utf-8").read()
+        self.assertIn('{"arte_jogo": r[0], "arte_nome": r[1]}', app_fonte)
+        main = open(os.path.join(AQUI, "..", "app", "main.py"), encoding="utf-8").read()
+        self.assertIn('@app.get("/api/worker/arte/{jogo_id}"', main)

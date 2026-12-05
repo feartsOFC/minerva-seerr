@@ -9,7 +9,9 @@ Padrão de uma coleção já organizada do usuário (04/12/2026):
 O worker grava em `<pasta do console>/downloaded_images/<nome da ROM>.png` e põe o jogo no gamelist.xml.
 
 Capa = a capa que o Minerva já escolheu (qualquer fonte). Tela = Named_Snaps com o nome do libretro do jogo (a capa
-escolhida, se veio do libretro, ou a candidata certa do libretro); sem nome do libretro, vai só a capa.
+escolhida, se veio do libretro, ou a candidata certa do libretro); sem isso, o nome do arquivo da versão principal
+(No-Intro/Redump usam os mesmos nomes do libretro) e, no arcade, o título (o FBNeo nomeia pela descrição). Nenhuma
+tela achada: vai só a capa.
 """
 import glob
 import hashlib
@@ -32,6 +34,7 @@ SO_CAPA = (330, 440)
 MARGEM = 10
 SNAP = "https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/Named_Snaps/{nome}.png"
 PNG = b"\x89PNG"
+VERSAO = 2                   # entra no nome do cache: subir quando a montagem mudar (refaz as artes já guardadas)
 
 
 def _abrir(dados: bytes):
@@ -54,8 +57,9 @@ def baixar_snap(repo: str, nome: str, baixar=libretro._get) -> bytes | None:
         alvo = dados.decode("utf-8", "replace").strip()
         if not alvo or len(alvo) > 300 or "\n" in alvo or not alvo.lower().endswith(".png"):
             return None
-        url = posixpath.normpath(posixpath.join(posixpath.dirname(url.split("://", 1)[1]), alvo))
-        url = "https://" + url
+        # o alvo vem cru ("Final Fantasy VII (USA).png"): codifica, senão o urllib recusa o espaço
+        url = "https://" + posixpath.normpath(posixpath.join(posixpath.dirname(url.split("://", 1)[1]),
+                                                             urllib.parse.quote(alvo)))
     return None
 
 
@@ -115,14 +119,28 @@ def compor(tela: bytes | None, capa: bytes | None) -> bytes | None:
     return saida.getvalue()
 
 
-def nome_libretro(con, jogo_id: int) -> str | None:
-    """Nome do jogo no libretro-thumbnails (o mesmo das capas e das telas), só com casamento certo."""
-    r = con.execute("SELECT capa_fonte, capa_ref, capa_incerta FROM jogos WHERE id=?", (jogo_id,)).fetchone()
-    if r and r[0] == "libretro" and r[1] and not r[2]:
-        return r[1]
+def nomes_libretro(con, jogo_id: int) -> list[str]:
+    """Nomes a tentar no Named_Snaps, do mais certo ao menos: casamento certo do libretro (capa escolhida ou
+    candidata), nome do 1º arquivo da versão principal sem extensão e, no arcade, o título."""
+    from ..catalog import catalogo
+    d = catalogo.jogo(con, jogo_id)
+    if not d:
+        return []
+    j = (d.get("capa_fonte"), d.get("capa_ref"), d.get("capa_incerta"), d.get("principal"), d.get("titulo"), d.get("sistema"))
+    nomes = []
+    if j[0] == "libretro" and j[1] and not j[2]:
+        nomes.append(j[1])
     r = con.execute("SELECT ref FROM capas_candidatas WHERE jogo_id=? AND fonte='libretro' AND incerta=0",
                     (jogo_id,)).fetchone()
-    return r[0] if r else None
+    if r:
+        nomes.append(r[0])
+    a = con.execute("SELECT nome FROM arquivos WHERE jogo_id=? AND versao_chave=? ORDER BY nome LIMIT 1",
+                    (jogo_id, j[3])).fetchone() if j[3] else None
+    if a:
+        nomes.append(os.path.splitext(a[0].rsplit("/", 1)[-1])[0])
+    if (j[5] or "").startswith("Arcade - "):
+        nomes.append(j[4])
+    return list(dict.fromkeys(n for n in nomes if n))
 
 
 def obter(con, jogo_id: int, baixar=libretro._get) -> str | None:
@@ -131,15 +149,19 @@ def obter(con, jogo_id: int, baixar=libretro._get) -> str | None:
                     "JOIN plataformas p ON p.id=j.plataforma_id WHERE j.id=?", (jogo_id,)).fetchone()
     if not r:
         return None
-    nome = nome_libretro(con, jogo_id)
-    chave = hashlib.sha1(f"{r[0]}|{r[1]}|{nome}".encode()).hexdigest()[:10]
+    nomes = nomes_libretro(con, jogo_id)
+    chave = hashlib.sha1(f"{VERSAO}|{r[0]}|{r[1]}|{'|'.join(nomes)}".encode()).hexdigest()[:10]
     pasta = os.path.join(config.PASTA_CAPAS, f"{jogo_id // 1000:03d}")
     arq = os.path.join(pasta, f"{jogo_id}-r36s-{chave}.png")
     if os.path.exists(arq):
         return arq
     caminho_capa = capas.obter(con, jogo_id, baixar=baixar) if r[0] else None
     capa = open(caminho_capa, "rb").read() if caminho_capa else None
-    tela = baixar_snap(r[2], nome, baixar) if nome and r[2] else None
+    tela = None
+    for nome in nomes if r[2] else []:
+        tela = baixar_snap(r[2], nome, baixar)
+        if tela:
+            break
     try:
         png = compor(tela, capa)
     except Exception as e:  # noqa: BLE001 — imagem quebrada: sem arte (a entrega segue)
