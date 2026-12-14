@@ -55,11 +55,20 @@ def log(msg):
             f.write(linha + "\n")
 
 
+class AppForaDoAr(urllib.error.URLError):
+    """O app não respondeu (conexão recusada, sem rota, tempo esgotado) — diferente de um erro HTTP dele."""
+
+
 def app(caminho, corpo=None):
     req = urllib.request.Request(APP + caminho, data=json.dumps(corpo).encode() if corpo is not None else None,
                                  headers={"X-Minerva-Token": CFG["token"], "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read() or b"null")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError:
+        raise
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        raise AppForaDoAr(getattr(e, "reason", e)) from e
 
 
 def app_bytes(caminho):
@@ -567,6 +576,11 @@ def main():
         base.MODO_COPIA.limpar()
     try:
         apagar_cancelados()
+    except AppForaDoAr as e:
+        # CT210 subindo, reinício do container: uma linha só e tenta na próxima rodada, em vez de três erros +
+        # traceback no log a cada 5 min (visto em 10/12 e 14/12/2026 depois do boot do host).
+        log(f"app fora do ar ({e.reason}); rodada pulada")
+        return
     except Exception as e:  # noqa: BLE001 — não impede as entregas
         log(f"apagar cancelados falhou: {e}")
     try:

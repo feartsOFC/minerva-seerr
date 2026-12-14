@@ -46,3 +46,37 @@ class TestAPI(unittest.TestCase):
 
     def test_saude(self):
         self.assertEqual(self.cli.get("/api/saude").json()["arquivos"], 4)
+
+    def test_saude_bate_com_a_tabela(self):
+        """O /api/saude soma pelos totais das coleções (14/12/2026); tem que dar o mesmo que somar `arquivos`."""
+        from app import config
+        from app.indexer import store
+        c = store.conectar(config.BANCO)
+        try:
+            na, tam = c.execute("SELECT COUNT(*), COALESCE(SUM(tamanho),0) FROM arquivos").fetchone()
+        finally:
+            c.close()
+        s = self.cli.get("/api/saude").json()
+        self.assertEqual((s["arquivos"], s["tamanho_total"], s["colecoes"]), (na, tam, 1))
+
+    def test_agenda_so_grava_quando_muda(self):
+        from unittest import mock
+        from app import config, main
+        from app.indexer import store
+        h = {"X-Minerva-Token": "tok-teste"}
+        corpo = {"faixas": [[100.0, 200.0, "ponta"]], "velocidade_mb_s": 40}
+        with mock.patch.object(main, "WORKER_TOKEN", "tok-teste"):
+            self.assertEqual(self.cli.post("/api/worker/agenda", json=corpo, headers=h).json(), {"faixas": 1})
+            c = store.conectar(config.BANCO)
+            try:
+                em1 = store.ajuste(c, "agenda_worker")["em"]
+                self.cli.post("/api/worker/agenda", json=corpo, headers=h)               # igual: não regrava
+                self.assertEqual(store.ajuste(c, "agenda_worker")["em"], em1)
+                corpo["velocidade_mb_s"] = 50
+                self.cli.post("/api/worker/agenda", json=corpo, headers=h)               # mudou: grava
+                a = store.ajuste(c, "agenda_worker")
+                self.assertEqual(a["velocidade_mb_s"], 50.0)
+                self.assertGreaterEqual(a["em"], em1)
+                self.assertEqual(a["faixas"], [[100.0, 200.0, "ponta"]])
+            finally:
+                c.close()

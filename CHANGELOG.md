@@ -2,6 +2,24 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.12.2] — 14/12/2026
+
+### Mudou
+- `/api/saude` mais leve: soma os totais de cada coleção em vez de percorrer os ~140 mil arquivos a cada chamada.
+  Com healthcheck, Uptime Kuma e painel chamando ~4×/min, eram ~110 MB/min de leitura no banco e o healthcheck
+  chegava a passar do tempo (container "unhealthy") quando o disco estava ocupado.
+- O app mantém uma conexão com o banco aberta enquanto roda: antes, cada requisição criava e apagava os arquivos
+  `minerva.db-wal`/`-shm` do SQLite.
+- `POST /api/worker/agenda` só grava no banco quando as faixas ou a velocidade mudam (o worker manda a cada 5 min).
+
+### Corrigido
+- Worker: com o app fora do ar (CT reiniciando), cada rodada deixava três erros e um traceback no log. Agora fica uma
+  linha só ("app fora do ar …; rodada pulada") e tenta de novo na rodada seguinte.
+
+### Testes
+- Saúde igual à soma da tabela `arquivos`; agenda não regrava quando nada mudou; worker distingue app fora do ar de
+  erro HTTP (`tests/test_worker_app.py`).
+
 ## [0.12.1] — 04/12/2026
 
 ### Corrigido

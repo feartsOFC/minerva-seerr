@@ -14,7 +14,7 @@ from .catalog import catalogo
 from .indexer import store, update
 from .meta import capas, retroachievements
 
-app = FastAPI(title="minerva-seerr", version="0.12.1")
+app = FastAPI(title="minerva-seerr", version="0.12.2")
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from . import web  # noqa: E402
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "web", "static")), name="static")
@@ -413,8 +413,11 @@ def worker_agenda(faixas: list = Body(...), velocidade_mb_s: float = Body(40)):
     limpas = [[float(f[0]), float(f[1]), str(f[2])[:60]] for f in faixas[:60] if len(f) >= 3 and float(f[1]) > float(f[0])]
     c = _con()
     try:
-        store.definir_ajuste(c, "agenda_worker", {"faixas": limpas, "velocidade_mb_s": float(velocidade_mb_s),
-                                                  "em": time.time()})
+        # O worker manda a cada 5 min e quase sempre é igual: só grava quando muda (antes: 288 gravações/dia no HD).
+        atual = store.ajuste(c, "agenda_worker", {}) or {}
+        if atual.get("faixas") != limpas or atual.get("velocidade_mb_s") != float(velocidade_mb_s):
+            store.definir_ajuste(c, "agenda_worker", {"faixas": limpas, "velocidade_mb_s": float(velocidade_mb_s),
+                                                      "em": time.time()})
         return {"faixas": len(limpas)}
     finally:
         c.close()
@@ -492,8 +495,19 @@ def _laco_status():
         time.sleep(20)
 
 
+_conexao_fixa = None
+
+
 @app.on_event("startup")
 def _iniciar_laco():
+    # Uma conexão aberta durante toda a vida do processo: sem ela, cada requisição era a "última conexão" do banco em
+    # WAL e o SQLite criava e apagava minerva.db-wal/-shm a cada vez (~10×/min, escrita cancelada no HD; 14/12/2026).
+    global _conexao_fixa
+    if _conexao_fixa is None:
+        try:
+            _conexao_fixa = _con()
+        except Exception as e:  # noqa: BLE001 — só desempenho
+            logging.getLogger("minerva.status").warning("conexão fixa falhou: %s", e)
     if os.environ.get("MINERVA_SEM_LACO") != "1":
         threading.Thread(target=_laco_status, daemon=True, name="status").start()
 

@@ -179,9 +179,12 @@ def colecoes(con):
 
 
 def stats(con) -> dict:
-    nc, = con.execute("SELECT COUNT(*) FROM colecoes").fetchone()
-    na, tam = con.execute("SELECT COUNT(*), COALESCE(SUM(tamanho),0) FROM arquivos").fetchone()
-    ult, = con.execute("SELECT MAX(indexado_em) FROM colecoes").fetchone()
+    # Pelos totais de cada coleção (gravados junto com os arquivos, na mesma transação de gravar_colecao), e não
+    # somando a tabela `arquivos` inteira: o /api/saude é chamado ~4×/min (healthcheck, Kuma, painel) e cada soma
+    # lia ~140 mil linhas (~110 MB/min de leitura, healthcheck "unhealthy" de madrugada com o HD ocupado; 14/12/2026).
+    nc, na, tam, ult = con.execute(
+        "SELECT COUNT(*), COALESCE(SUM(qtd_arquivos),0), COALESCE(SUM(tamanho_total),0), MAX(indexado_em)"
+        " FROM colecoes").fetchone()
     return {"colecoes": nc, "arquivos": na, "tamanho_total": tam, "ultima_atualizacao": ult}
 
 
