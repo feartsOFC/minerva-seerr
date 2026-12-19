@@ -9,7 +9,13 @@
   </div>
   <div class="p">
     <div class="rot"><b>{{ j.plataforma }}</b><a href="/?plataforma={{ j.plataforma_id }}">← CATÁLOGO</a></div>
-    <h2>{{ j.titulo }}</h2>
+    <div class="titulo-marcas">
+      <h2>{{ j.titulo }}</h2>
+      <span class="marcas">
+        <button class="ix-coracao" data-marca="favorito" data-url="/jogo/{{ j.id }}/marca" aria-pressed="{{ 'true' if 'favorito' in mc else 'false' }}" aria-label="Favorito" title="Favorito"></button>
+        <button class="ix-coracao" data-ix-tipo="adquirido" data-marca="tenho" data-url="/jogo/{{ j.id }}/marca" aria-pressed="{{ 'true' if 'tenho' in mc else 'false' }}" aria-label="Já tenho" title="Já tenho"></button>
+      </span>
+    </div>
     <div class="fichas">
       <div><small>ANO</small><b>{{ j.ano or '—' }}</b></div>
       <div><small>NOTA IGDB</small><b>{{ '%.1f'|format(j.nota) if j.nota else '—' }}</b></div>
@@ -61,7 +67,7 @@
     <div class="comps">
       {% for d in j.dlcs %}
       <label class="liga comp-item"><span>{{ d.rotulo }}<small>{{ d.nome }}</small></span>
-        <em>{{ d.tamanho|tamanho }}</em><input type="checkbox" name="extra" value="{{ d.id }}" data-tam="{{ d.tamanho }}" data-grupo="dlc"></label>
+        <em>{{ d.tamanho|tamanho }}</em><input type="checkbox" class="ix-sr" name="extra" value="{{ d.id }}" data-tam="{{ d.tamanho }}" data-grupo="dlc"><span class="ix-toggle"></span></label>
       {% endfor %}
     </div>
     {% endif %}
@@ -71,7 +77,7 @@
     <div class="comps">
       {% for d in j.atualizacoes %}
       <label class="liga comp-item"><span>{{ d.rotulo }}{% if d.recente %}<span class="tag novo">MAIS RECENTE</span>{% endif %}<small>{{ d.nome }}</small></span>
-        <em>{{ d.tamanho|tamanho }}</em><input type="checkbox" name="extra" value="{{ d.id }}" data-tam="{{ d.tamanho }}" data-grupo="update"></label>
+        <em>{{ d.tamanho|tamanho }}</em><input type="checkbox" class="ix-sr" name="extra" value="{{ d.id }}" data-tam="{{ d.tamanho }}" data-grupo="update"><span class="ix-toggle"></span></label>
       {% endfor %}
     </div>
     {% endif %}
@@ -91,7 +97,7 @@
     </div>
     <span class="barrinha"><i :style="'width:' + Math.min(100, 100 * total / limite) + '%; --cor: var(--' + (total > limite ? 'vermelho' : 'amarelo') + ')'"></i></span>
     <div class="acoes">
-      <button class="botao" :disabled="total > limite || total == 0">▶ Solicitar</button>
+      <button class="botao" :disabled="total > limite || total == 0" data-ix-ima data-progresso="Enviando" data-progresso-ok="✓ Pedido enviado">▶ Solicitar</button>
       <span class="nota" x-text="total > limite ? 'Passa do limite por pedido: desligue algumas DLCs ou peça em duas vezes.' : 'Baixa só os arquivos escolhidos (so=) e entrega no seu PC fora do horário de ponta.'"></span>
     </div>
   </form>

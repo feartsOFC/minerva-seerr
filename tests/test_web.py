@@ -89,6 +89,36 @@ class TestWeb(unittest.TestCase):
         self.assertEqual([j["meu"] for j in jogos], ["pc", "pedido", None, None])
         c.close()
 
+    def test_coracao_favorito_e_ja_tenho(self):
+        from app import config, usuarios
+        from app.indexer import store
+        c = store.conectar(config.BANCO)
+        c.execute("INSERT OR IGNORE INTO plataformas(id, sistema, nome, curto) VALUES(901, 'Teste - Sis', 'Teste', 'TST')")
+        c.execute("INSERT OR IGNORE INTO jogos(id, plataforma_id, chave, titulo, qtd_versoes) VALUES(9001, 901, 'k9001', 'Jogo Coração', 1)")
+        c.commit()
+        cl = self.cliente("lucas", "senha-boa-2")
+        self.assertEqual(cl.post("/jogo/9001/marca", data={"tipo": "favorito", "ligado": "true"}).status_code, 204)
+        self.assertEqual(cl.post("/jogo/9001/marca", data={"tipo": "tenho", "ligado": "true"}).status_code, 204)
+        self.assertEqual(cl.post("/jogo/9001/marca", data={"tipo": "outro", "ligado": "true"}).status_code, 422)
+        self.assertEqual(cl.post("/jogo/999999/marca", data={"tipo": "favorito", "ligado": "true"}).status_code, 404)
+        self.assertEqual(self.cliente().post("/jogo/9001/marca", data={"tipo": "favorito", "ligado": "true"}).status_code, 401)
+        uid = c.execute("SELECT id FROM usuarios WHERE nome='lucas'").fetchone()[0]
+        bid = c.execute("SELECT id FROM usuarios WHERE nome='bruno'").fetchone()[0]
+        self.assertEqual(usuarios.marcas_de(c, uid, [9001]), {9001: {"favorito", "tenho"}})
+        self.assertEqual(usuarios.marcas_de(c, bid, [9001]), {})  # é por usuário
+        r = cl.get("/?marca=favorito")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("SEUS FAVORITOS", r.text)
+        self.assertIn("Jogo Coração", r.text)
+        self.assertIn('class="mc fav"', r.text)
+        self.assertNotIn("Jogo Coração", self.cliente("bruno", "senha-boa-1").get("/?marca=tenho").text)
+        self.assertIn('aria-pressed="true" aria-label="Já tenho"', cl.get("/jogo/9001").text)
+        cl.post("/jogo/9001/marca", data={"tipo": "favorito", "ligado": "false"})
+        self.assertEqual(usuarios.jogos_marcados(c, uid, "favorito"), [])
+        self.assertIn("Nenhum jogo marcado", cl.get("/?marca=favorito").text)
+        self.assertEqual(cl.get("/?marca=lixo").status_code, 200)  # marca inválida = catálogo normal
+        c.close()
+
     def test_cartao(self):
         cl = self.cliente("lucas", "senha-boa-2")
         r = cl.get("/r36s/cartao")

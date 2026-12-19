@@ -1,14 +1,15 @@
 {% from "_caixa.html" import caixa %}
 {% for j in jogos %}
-<a class="card" href="/jogo/{{ j.id }}">
+<a class="card" href="/jogo/{{ j.id }}" data-ix-inclina>
   {% call caixa(j) %}<span class="selo">{{ j.curto }}</span>{% if j.x360 %}<span class="selo s360" title="Roda no Xbox 360">360</span>{% endif %}{% if j.meu == 'pc' %}<span class="meu" title="Já foi entregue no seu PC">NO SEU PC</span>{% elif j.meu %}<span class="meu pedido" title="Você já pediu este jogo">PEDIDO</span>{% endif %}{% if j.capa_incerta %}<span class="incerta" title="Capa casada por nome parecido">≈ CAPA</span>{% endif %}{% endcall %}
-  <h3>{{ j.titulo }}</h3>
+  <h3>{% if j.fav %}<i class="mc fav" title="Favorito">♥</i>{% endif %}{% if j.tenho %}<i class="mc tenho" title="Já tenho">♥</i>{% endif %}{{ j.titulo }}</h3>
   <div class="meta"><span>{{ j.ano or '' }}{% if j.ano and j.qtd_versoes > 1 %} · {% endif %}{% if j.qtd_versoes > 1 %}{{ j.qtd_versoes }} VERSÕES{% endif %}</span><em>{{ j.tamanho_princ|tamanho }}</em></div>
 </a>
 {% else %}
-{% if inicio %}<p class="vazio">Nada encontrado. Tente menos palavras ou outra plataforma.</p>{% endif %}
+{% if inicio and marca %}<p class="vazio">Nenhum jogo marcado ainda. Toque no coração na página do jogo.</p>{% elif inicio %}<p class="vazio">Nada encontrado. Tente menos palavras ou outra plataforma.</p>{% endif %}
 {% endfor %}
-{% if jogos|length == 48 %}
+{% if jogos|length == 48 and not marca %}
 <div class="mais" hx-get="/parcial/catalogo?q={{ q|q }}&plataforma={{ plataforma or '' }}&extras={{ 'true' if extras else 'false' }}&offset={{ offset }}{% if r36s %}&r36s=true{% endif %}{% if x360 %}&x360=true{% endif %}{% if a360 %}&a360=true{% endif %}"
-     hx-trigger="revealed" hx-swap="outerHTML">CARREGANDO MAIS…</div>
+     hx-trigger="revealed" hx-swap="outerHTML" role="status"><span class="ix-sr">CARREGANDO MAIS…</span>
+  {%- for _ in range(6) %}<div class="esq-card" aria-hidden="true"><i class="ix-esqueleto esq-capa"></i><i class="ix-esqueleto"></i><i class="ix-esqueleto esq-curta"></i></div>{% endfor %}</div>
 {% endif %}

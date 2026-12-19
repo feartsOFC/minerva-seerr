@@ -5,7 +5,7 @@ import time
 import urllib.parse
 
 from fastapi import APIRouter, Cookie, Form, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from .. import config, conversao, pedidos, previsao, usuarios
@@ -94,8 +94,11 @@ def marcar_meus(c, u, jogos):
         f"SELECT jogo_id, MAX(status='entregue'), MAX(status IN ({ativos})) FROM pedidos WHERE usuario_id=? AND "
         f"jogo_id IN ({','.join('?' * len(ids))}) GROUP BY jogo_id HAVING MAX(status='entregue') OR MAX(status IN ({ativos}))",
         (*pedidos.ATIVOS, u["id"], *ids, *pedidos.ATIVOS))}
+    mc = usuarios.marcas_de(c, u["id"], ids)
     for j in jogos:
         j["meu"] = meus.get(j["id"])
+        j["fav"] = "favorito" in mc.get(j["id"], ())
+        j["tenho"] = "tenho" in mc.get(j["id"], ())
     return jogos
 
 
@@ -225,11 +228,16 @@ def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None, r
                 "SELECT j.id FROM jogos j JOIN metadados m ON m.jogo_id=j.id WHERE m.nota IS NOT NULL AND j.so_extras=0 "
                 "AND j.capa_fonte IS NOT NULL AND m.incerto=0 AND j.qtd_versoes>0 ORDER BY m.nota DESC, m.ano DESC LIMIT ?",
                 (limite * 2,)) if r[0] not in ids][: limite - len(ids)]
+    return cards_por_ids(c, ids, fonte)
+
+
+def cards_por_ids(c, ids, fonte=None):
+    """Cards dos jogos na ordem dos ids (ranking, favoritos, já tenho)."""
     if not ids:
         return []
     marcas = ",".join("?" * len(ids))
     por_id = {r["id"]: dict(r, fonte=fonte) for r in c.execute(
-        f"SELECT j.id, j.titulo, j.tamanho_princ, j.capa_fonte, j.lb_votos, j.lb_nota, j.ra_jogadores, p.curto, m.ano, m.nota, "
+        f"SELECT j.id, j.titulo, j.qtd_versoes, j.tamanho_princ, j.capa_fonte, j.capa_incerta, j.x360, j.lb_votos, j.lb_nota, j.ra_jogadores, p.curto, m.ano, m.nota, "
         f"{catalogo.EXTRAS_SQL} FROM jogos j JOIN plataformas p ON p.id=j.plataforma_id LEFT JOIN metadados m ON m.jogo_id=j.id"
         f"{catalogo.EXTRAS_JOIN}WHERE j.id IN ({marcas})", ids)}
     return [por_id[i] for i in ids if i in por_id]
@@ -237,19 +245,24 @@ def em_alta(c, limite=12, plataforma_id=None, plataforma_ids=None, retro=None, r
 
 @rota.get("/", response_class=HTMLResponse)
 def explorar(request: Request, q: str = "", plataforma: int | None = None, extras: bool = False,
-             x360: bool = False, minerva_sessao: str | None = Cookie(None)):
+             x360: bool = False, marca: str = "", minerva_sessao: str | None = Cookie(None)):
     c = _con()
     try:
         u = _usuario(c, minerva_sessao)
         if not u:
             return _login()
-        if x360:
+        if marca not in usuarios.MARCAS:
+            marca = ""
+        if x360 or marca:
             plataforma = None
-        jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, so_x360=x360)
+        if marca:  # coração: só os jogos que o usuário marcou (o mais recente primeiro)
+            jogos = cards_por_ids(c, usuarios.jogos_marcados(c, u["id"], marca))
+        else:
+            jogos = catalogo.listar_jogos(c, q, plataforma, extras, 48, 0, so_x360=x360)
         (n360,) = c.execute("SELECT COUNT(*) FROM jogos WHERE x360=1 AND qtd_versoes>0").fetchone()
-        return _pagina(request, "explorar.html", c, u, q=q, plataforma=plataforma, extras=extras, jogos=jogos,
-                       alta=em_alta(c, plataforma_id=plataforma, ra_primeiro=bool(plataforma)) if not q and not x360 else [], offset=48, inicio=True,
-                       aba="explorar", base="/", r36s=False, x360=x360, n360=n360)
+        return _pagina(request, "explorar.html", c, u, q="" if marca else q, plataforma=plataforma, extras=extras, jogos=jogos,
+                       alta=em_alta(c, plataforma_id=plataforma, ra_primeiro=bool(plataforma)) if not q and not x360 and not marca else [], offset=48, inicio=True,
+                       aba="explorar", base="/", r36s=False, x360=x360, n360=n360, marca=marca)
     finally:
         c.close()
 
@@ -432,9 +445,28 @@ def pagina_jogo(request: Request, jogo_id: int, minerva_sessao: str | None = Coo
             return HTMLResponse("jogo não existe", 404)
         meus = com_previsao(c, pedidos.do_jogo(c, jogo_id, u["id"]))
         a = pedidos.ajustes(c)
-        return _pagina(request, "jogo.html", c, u, j=j, meus=meus, limite=a["limite_gb"] * pedidos.GB, aba="explorar",
+        mc = usuarios.marcas_de(c, u["id"], [jogo_id]).get(jogo_id, set())
+        return _pagina(request, "jogo.html", c, u, j=j, meus=meus, mc=mc, limite=a["limite_gb"] * pedidos.GB, aba="explorar",
                        r36s=r36s_mod.info(j["sistema"]), c360=console360.info(j["sistema"], j.get("x360")),
                        formatos=conversao.opcoes(j["sistema"]))
+    finally:
+        c.close()
+
+
+@rota.post("/jogo/{jogo_id}/marca")
+def marcar_jogo(jogo_id: int, tipo: str = Form(...), ligado: bool = Form(...), minerva_sessao: str | None = Cookie(None)):
+    """Coração da página do jogo: favorito (vermelho) ou já tenho (verde), por usuário."""
+    c = _con()
+    try:
+        u = _usuario(c, minerva_sessao)
+        if not u:
+            return HTMLResponse("", 401)
+        if tipo not in usuarios.MARCAS:
+            return HTMLResponse("tipo inválido", 422)
+        if not c.execute("SELECT 1 FROM jogos WHERE id=?", (jogo_id,)).fetchone():
+            return HTMLResponse("jogo não existe", 404)
+        usuarios.marcar(c, u["id"], jogo_id, tipo, ligado)
+        return Response(status_code=204)
     finally:
         c.close()
 

@@ -1,0 +1,178 @@
+/* =====================================================================
+   Kit de interações do homelab — interacoes.css v1.1.2 (18/12/2026)
+   Servido em https://assets.home/interacoes.css (CT204, data/sites/assets)
+   Fonte: /opt/homelab-memory/design/interacoes/  ·  Regra: .claude/rules/design-interacoes.md
+   Cores vêm das variáveis do estilo telemetria, com valor padrão se a página não tiver.
+   ===================================================================== */
+:root {
+  --ix-verde: var(--verde, #4af626);
+  --ix-vermelho: var(--vermelho, #ff2a2a);
+  --ix-texto: var(--texto, #e8e6e1);
+  --ix-apagado: var(--apagado, #75726c);
+  --ix-linha: var(--linha, #262626);
+  --ix-celula: var(--celula, #0f0f0f);
+  --ix-celula-2: var(--celula-2, #141414);
+  --ix-mola: cubic-bezier(.34, 1.56, .64, 1);
+  --ix-curva: var(--curva, cubic-bezier(.2, .8, .1, 1));
+}
+
+/* ---------- 01 · toggle squash ---------------------------------------- */
+.ix-toggle {
+  --larg: 46px; --alt: 24px; --bola: 16px;
+  position: relative; flex: none; width: var(--larg); height: var(--alt); padding: 0;
+  border: 1px solid var(--ix-linha); border-radius: 999px; background: var(--ix-celula-2);
+  cursor: pointer; transition: border-color .25s, background-color .25s;
+  -webkit-tap-highlight-color: transparent;
+}
+.ix-toggle > i {
+  position: absolute; top: 50%; left: 3px; width: var(--bola); height: var(--bola);
+  translate: 0 -50%; transition: translate .38s var(--ix-mola);
+}
+.ix-toggle > i::before {
+  content: ""; position: absolute; inset: 0; border-radius: 999px; background: var(--ix-apagado);
+  transition: background-color .25s;
+}
+.ix-toggle[aria-checked="true"] { border-color: var(--ix-verde); background: color-mix(in srgb, var(--ix-verde) 14%, transparent); }
+.ix-toggle[aria-checked="true"] > i { translate: calc(var(--larg) - var(--bola) - 8px) -50%; }
+.ix-toggle[aria-checked="true"] > i::before { background: var(--ix-verde); }
+.ix-toggle.ix-amassa > i::before { animation: ix-amassa .42s var(--ix-curva); }
+.ix-toggle:focus-visible { outline: 2px solid var(--ix-verde); outline-offset: 3px; }
+.ix-toggle:disabled { opacity: .4; cursor: not-allowed; }
+/* checkbox nativo (formulários): <label><input type="checkbox" class="ix-sr"><span class="ix-toggle"></span> texto</label> */
+.ix-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; white-space: nowrap; }
+.ix-sr + .ix-toggle { display: inline-block; vertical-align: middle; }
+.ix-sr:checked + .ix-toggle { border-color: var(--ix-verde); background: color-mix(in srgb, var(--ix-verde) 14%, transparent); }
+.ix-sr:checked + .ix-toggle > i { translate: calc(var(--larg) - var(--bola) - 8px) -50%; }
+.ix-sr:checked + .ix-toggle > i::before { background: var(--ix-verde); }
+.ix-sr:focus-visible + .ix-toggle { outline: 2px solid var(--ix-verde); outline-offset: 3px; }
+.ix-sr:disabled + .ix-toggle { opacity: .4; cursor: not-allowed; }
+/* botão de estado (aria-pressed) que liga/desliga: o próprio botão amassa */
+[data-ix-amassa].ix-amassa-bt { animation: ix-amassa-bt .36s var(--ix-curva); }
+@keyframes ix-amassa-bt { 0% { scale: 1 1; } 35% { scale: 1.08 .86; } 70% { scale: .97 1.04; } 100% { scale: 1 1; } }
+@keyframes ix-amassa {
+  0% { scale: 1 1; } 30% { scale: 1.55 .7; } 62% { scale: .88 1.12; } 82% { scale: 1.05 .96; } 100% { scale: 1 1; }
+}
+
+/* ---------- 02 · hold to confirm -------------------------------------- */
+:where([data-ix-segurar]) { position: relative; }
+[data-ix-segurar] {
+  overflow: hidden; isolation: isolate;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
+[data-ix-segurar]::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ix-vermelho); opacity: .85;
+  transform: scaleX(0); transform-origin: left center; transition: transform .25s ease-out;
+}
+[data-ix-segurar].ix-segurando::after { transform: scaleX(1); transition: transform var(--ix-dur, 1500ms) linear; }
+[data-ix-segurar].ix-confirmado::after { transform: scaleX(1); transition: none; }
+[data-ix-segurar].ix-segurando, [data-ix-segurar].ix-confirmado { color: #0a0a0a; }
+.ix-dica {
+  position: fixed; z-index: 9999; pointer-events: none; padding: 4px 8px; font: 500 11px/1.2 var(--mono, ui-monospace, monospace);
+  letter-spacing: .08em; color: var(--ix-texto); background: #0a0a0a; border: 1px solid var(--ix-vermelho);
+  opacity: 0; translate: -50% 4px; transition: opacity .15s, translate .15s;
+}
+.ix-dica.visivel { opacity: 1; translate: -50% 0; }
+
+/* ---------- 03 · magnetic button -------------------------------------- */
+[data-ix-ima] { transition: translate .3s var(--ix-curva); will-change: translate; }
+[data-ix-ima].ix-preso { transition: translate .12s linear; }
+
+/* ---------- 04 · tap pill glide --------------------------------------- */
+/* :where() = especificidade zero: a página pode posicionar o grupo (fixed/absolute) e o kit não atropela */
+:where(.ix-pilulas) { position: relative; }
+.ix-pilulas { isolation: isolate; }
+.ix-pilulas > .ix-pilula-marca {
+  position: absolute; z-index: -1; top: 0; left: 0; height: 0; width: 0; pointer-events: none;
+  border: 1px solid var(--ix-verde); border-radius: var(--ix-pilula-raio, 999px);
+  background: color-mix(in srgb, var(--ix-verde) 16%, transparent);
+  transition: translate .2s var(--ix-curva), width .2s var(--ix-curva), height .2s var(--ix-curva), opacity .2s;
+}
+.ix-pilulas > .ix-pilula-marca.sem-anim { transition: none; }
+/* o fundo do item ativo passa a ser a marca que desliza */
+.ix-pilulas > :is(.ativo, [aria-selected="true"], [aria-current]:not([aria-current="false"]), [aria-pressed="true"]):not(.ix-pilula-marca) {
+  background: transparent !important; box-shadow: none !important; border-color: transparent !important;
+}
+.ix-pilulas[data-ix-pilula="cheia"] > .ix-pilula-marca { background: var(--ix-verde); border-color: var(--ix-verde); }
+
+/* ---------- 05 · skeleton handoff ------------------------------------- */
+.ix-esqueleto {
+  display: block; min-height: 12px; border-radius: 2px; background: var(--ix-celula-2);
+  animation: ix-pulsa 1.3s ease-in-out infinite;
+}
+.ix-esqueleto + .ix-esqueleto { margin-top: 8px; }
+@keyframes ix-pulsa { 50% { background: #1f1f1f; } }
+.ix-entregando { overflow: hidden; transition: height .35s var(--ix-curva); }
+.ix-chegou { animation: ix-chega .4s var(--ix-curva) both; animation-delay: calc(var(--ix-i, 0) * 45ms); }
+@keyframes ix-chega { from { opacity: 0; translate: 0 6px; filter: blur(2px); } }
+.ix-saindo { animation: ix-sai .16s ease-in both; }
+@keyframes ix-sai { to { opacity: 0; } }
+
+/* ---------- 06 · button to progress ----------------------------------- */
+:where(.ix-prog) { position: relative; }
+.ix-prog { overflow: hidden; isolation: isolate; pointer-events: none; }
+.ix-prog::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--ix-verde) 28%, transparent);
+  transform: scaleX(var(--ix-p, 0)); transform-origin: left center; transition: transform .3s var(--ix-curva);
+}
+.ix-prog[data-ix-estado="indeterminado"]::before { width: 35%; transform: none; animation: ix-vai-volta 1.1s ease-in-out infinite alternate; }
+@keyframes ix-vai-volta { from { translate: -100% 0; } to { translate: 285% 0; } }
+.ix-prog[data-ix-estado="ok"] { color: #0a0a0a; border-color: var(--ix-verde); }
+.ix-prog[data-ix-estado="ok"]::before { background: var(--ix-verde); transform: scaleX(1); }
+.ix-prog[data-ix-estado="erro"] { color: #0a0a0a; border-color: var(--ix-vermelho); animation: ix-treme .4s; }
+.ix-prog[data-ix-estado="erro"]::before { background: var(--ix-vermelho); transform: scaleX(1); }
+@keyframes ix-treme { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
+
+/* ---------- 07 · origin-aware menu ------------------------------------ */
+.ix-menu.ix-abrindo { animation: ix-menu-abre .2s var(--ix-curva) both; }
+.ix-menu.ix-fechando { animation: ix-menu-abre .14s ease-in reverse both; }
+@keyframes ix-menu-abre { from { opacity: 0; scale: .55; } }
+
+/* ---------- 08 · search expand ---------------------------------------- */
+.ix-busca {
+  --fechada: 36px; --aberta: var(--ix-busca-larg, 260px);
+  display: inline-flex; align-items: center; height: 36px; width: var(--fechada);
+  border: 1px solid var(--ix-linha); border-radius: 999px; background: var(--ix-celula);
+  transition: width .36s var(--ix-mola), border-color .2s; overflow: hidden;
+}
+.ix-busca > button {
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0;
+  background: none; color: var(--ix-texto); cursor: pointer;
+}
+.ix-busca > input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 0; border: 0; outline: 0; background: none;
+  color: var(--ix-texto); font: inherit; opacity: 0; transition: opacity .2s .08s;
+}
+.ix-busca.aberta { width: var(--aberta); border-color: var(--ix-verde); }
+.ix-busca.aberta > input { opacity: 1; }
+
+/* ---------- 09 · velocity tilt ---------------------------------------- */
+[data-ix-inclina] { transform: perspective(900px) rotateX(var(--ix-rx, 0deg)) rotateY(var(--ix-ry, 0deg)); will-change: transform; }
+
+/* ---------- 10 · liquid heart ----------------------------------------- */
+.ix-coracao {
+  --g1: #ff2a2a; --g2: #ff7a59; --g3: #b3123f;
+  display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none;
+  cursor: pointer; color: var(--ix-apagado); -webkit-tap-highlight-color: transparent;
+}
+.ix-coracao[data-ix-tipo="adquirido"] { --g1: #4af626; --g2: #b6ff5c; --g3: #1d8f10; }
+.ix-coracao svg { width: 70%; height: 70%; overflow: visible; }
+.ix-coracao .ix-c-contorno { fill: none; stroke: currentColor; stroke-width: 1.6; transition: stroke .3s; }
+.ix-coracao .ix-c-nivel { transform: translateY(26px); transition: transform .9s var(--ix-curva); }
+.ix-coracao[aria-pressed="true"] .ix-c-nivel { transform: translateY(-3px); }
+.ix-coracao[aria-pressed="true"] .ix-c-contorno { stroke: var(--g3); }
+.ix-coracao .ix-c-onda { animation: ix-onda 1s linear infinite paused; }
+.ix-coracao.ix-mexendo .ix-c-onda { animation-play-state: running; }
+@keyframes ix-onda { to { transform: translateX(-24px); } }
+.ix-coracao.ix-pulo svg { animation: ix-pulo .5s var(--ix-mola); }
+@keyframes ix-pulo { 0% { scale: 1; } 35% { scale: .78; } 70% { scale: 1.18; } 100% { scale: 1; } }
+.ix-coracao:focus-visible { outline: 2px solid var(--g1); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------- reduzir movimento (regra 6 do usuário: manter) ------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ix-toggle > i, .ix-toggle > i::before, [data-ix-ima], .ix-pilulas > .ix-pilula-marca, .ix-busca,
+  .ix-entregando, .ix-prog::before, .ix-coracao .ix-c-nivel { transition: none !important; }
+  .ix-toggle.ix-amassa > i::before, [data-ix-amassa].ix-amassa-bt, .ix-esqueleto, .ix-chegou, .ix-saindo, .ix-menu.ix-abrindo, .ix-menu.ix-fechando,
+  .ix-prog[data-ix-estado], .ix-prog::before, .ix-coracao .ix-c-onda, .ix-coracao.ix-pulo svg { animation: none !important; }
+  [data-ix-inclina] { transform: none !important; }
+  /* hold to confirm continua: a barra mostra quanto falta segurar (é segurança, não enfeite) */
+}

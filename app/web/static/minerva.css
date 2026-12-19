@@ -265,12 +265,12 @@ a { color: inherit; text-decoration: none; }
 .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .liga { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px dashed var(--linha); cursor: pointer; }
 .liga small { display: block; color: var(--apagado); text-transform: none; letter-spacing: 0; font-size: 11px; margin-top: 2px; }
-.liga input { -webkit-appearance: none; appearance: none; width: 34px; height: 18px; border: 1px solid var(--linha-2); background: var(--celula-2);
+.liga input:not(.ix-sr) { -webkit-appearance: none; appearance: none; width: 34px; height: 18px; border: 1px solid var(--linha-2); background: var(--celula-2);
   position: relative; cursor: pointer; flex: none; margin: 0; }
-.liga input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--apagado); transition: transform .2s var(--curva); }
-.liga input:checked { border-color: var(--verde); }
-.liga input:checked::after { transform: translateX(16px); background: var(--verde); }
-.liga input:disabled { opacity: .4; cursor: not-allowed; }
+.liga input:not(.ix-sr)::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--apagado); transition: transform .2s var(--curva); }
+.liga input:not(.ix-sr):checked { border-color: var(--verde); }
+.liga input:not(.ix-sr):checked::after { transform: translateX(16px); background: var(--verde); }
+.liga input:not(.ix-sr):disabled { opacity: .4; cursor: not-allowed; }
 .resultado { margin-top: 10px; font-size: 11px; text-transform: none; letter-spacing: 0; min-height: 1em; }
 .resultado .ok { color: var(--verde); } .resultado .ruim { color: var(--vermelho); }
 .linha-dados { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px dashed var(--linha); color: var(--apagado); font-size: 10.5px; letter-spacing: .12em; }
@@ -323,7 +323,7 @@ body:has(#buscando.htmx-request) #grade { opacity: .4; }
 .link:hover { color: var(--verde); }
 .comps { max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; padding-right: 4px; }
 .comp-item { padding: 7px 0; text-transform: none; letter-spacing: .02em; font-size: 12px; }
-.comp-item > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.comp-item > span:not(.ix-toggle) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .comp-item small { font-size: 9.5px; letter-spacing: .06em; }
 .comp-item em { font-style: normal; color: var(--apagado); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 11px; }
 .comp-item:has(input:checked) > span { color: var(--texto); }
@@ -372,3 +372,37 @@ body:has(#buscando.htmx-request) #grade { opacity: .4; }
 .rot .link-cartao:hover { text-decoration: underline; }
 .mini-capa.cartao-sd { display: grid; place-items: center; font: 900 18px var(--grot); font-stretch: 62%; color: #0a0a0a; background: var(--amarelo); text-decoration: none; }
 .rot code.pasta { font: 500 10px var(--mono); text-transform: none; letter-spacing: .04em; color: var(--texto); }  /* ArkOS diferencia maiúsculas */
+
+/* kit de interações do homelab (interacoes.css/js v1.1.1, cópia em /static) — ajustes ao estilo daqui */
+/* 04 abas e plataformas: a marca desliza entre os itens; quadrada como os chips. Como cada item é um link (página nova),
+   a marca ganha nome de View Transition e voa da posição antiga até a nova na troca de página */
+.abas.ix-pilulas, .chips.ix-pilulas { --ix-pilula-raio: 0; }
+.abas > .ix-pilula-marca { view-transition-name: aba-marca; }
+.chips > .ix-pilula-marca { view-transition-name: chip-marca; }
+::view-transition-group(aba-marca), ::view-transition-group(chip-marca) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .1, 1); }
+/* 01 chave pequena na fileira de chips (Demos e betas) */
+.chips label .ix-toggle { --larg: 34px; --alt: 18px; --bola: 12px; }
+/* 03 ímã: o .botao tem transição própria; soma a do translate do kit */
+.botao[data-ix-ima] { transition: color .16s, background-color .16s, border-color .16s, filter .16s, transform .12s, translate .3s var(--curva); }
+.botao[data-ix-ima].ix-preso { transition: color .16s, background-color .16s, border-color .16s, filter .16s, transform .12s, translate .12s linear; }
+/* 05 esqueleto do "carregando mais": uma fileira de cards no lugar do texto */
+.mais:has(.esq-card) { display: grid; grid-template-columns: subgrid; row-gap: 14px; padding: 0; }
+.esq-card { display: grid; gap: 6px; align-content: start; }
+.esq-card .ix-esqueleto + .ix-esqueleto { margin-top: 0; }
+.esq-card .esq-capa { aspect-ratio: 3 / 4; }
+.esq-card .esq-curta { width: 55%; }
+@media (max-width: 1280px) { .esq-card:nth-child(n+7) { display: none; } }
+@media (max-width: 980px) { .esq-card:nth-child(n+6) { display: none; } }
+@media (max-width: 720px) { .esq-card:nth-child(n+5) { display: none; } }
+@media (max-width: 520px) { .esq-card:nth-child(n+4) { display: none; } }
+/* 02 segurar e 06 progresso: com o fundo cheio (vermelho/verde) o texto fica escuro, também nos botões com cor própria */
+.pedido .bts button:is(.ix-segurando, .ix-confirmado), .botao.sec:is(.ix-segurando, .ix-confirmado) { color: #0a0a0a; border-color: var(--vermelho); }
+.botao.sec.ix-prog:is([data-ix-estado="ok"], [data-ix-estado="erro"]) { color: #0a0a0a; }
+
+/* coração (v0.13.0): favorito e já tenho na página do jogo e marcados nos cards */
+.titulo-marcas { display: flex; align-items: flex-start; gap: 10px; }
+.titulo-marcas h2 { flex: 1; min-width: 0; }
+.titulo-marcas .marcas { display: flex; gap: 2px; flex: none; margin-top: 2px; }
+.card h3 .mc { font-style: normal; margin-right: 4px; }
+.mc.fav, .chip.marca.fav:not([aria-pressed="true"]) { color: var(--vermelho); }
+.mc.tenho, .chip.marca.tenho:not([aria-pressed="true"]) { color: var(--verde); }

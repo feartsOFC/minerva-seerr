@@ -93,7 +93,13 @@
   const itens = r => { const c = r.children.length === 1 && r.firstElementChild.children.length && r.firstElementChild.matches("div:not([class*=meu])") ? r.firstElementChild : r;
     return { c, l: [...c.children] }; };
   const pulsoNoRelogio = () => { if (!calmo.matches) document.getAnimations().forEach(a => { if (a.animationName === "pulsa" || a.animationName === "pisca") a.startTime = 0; }); };
+  // o kit de interações (segurar para confirmar) põe atributos/classes no botão: na comparação, valem só os do servidor
+  const semKit = x => { const k = x.cloneNode(true);
+    k.querySelectorAll("[data-ix-segurar]").forEach(b => { b.style.removeProperty("--ix-dur"); if (!b.getAttribute("style")) b.removeAttribute("style");
+      b.removeAttribute("aria-description"); b.classList.remove("ix-segurando", "ix-confirmado"); });
+    return k; };
   const mesclar = (alvo, html) => {
+    if (alvo.querySelector(".ix-segurando")) return;   // alguém está segurando Cancelar/Apagar: troca na próxima rodada
     const t = document.createElement("template"); t.innerHTML = html;
     const v = itens(alvo), n = itens(t.content);
     const mesmos = v.l.length === n.l.length && v.l.every((x, i) => x.tagName === n.l[i].tagName && x.className === n.l[i].className)
@@ -101,7 +107,7 @@
     if (!mesmos) { alvo.innerHTML = html; if (window.htmx) htmx.process(alvo); return pulsoNoRelogio(); }
     v.l.forEach((velho, i) => {
       const novo = n.l[i];
-      if (velho.isEqualNode(novo)) return;
+      if (velho.isEqualNode(novo) || semKit(velho).isEqualNode(novo)) return;
       const ab = [...velho.querySelectorAll("details")].map(d => d.open);
       novo.querySelectorAll("details").forEach((d, k) => { if (ab[k]) d.open = true; });
       const imgs = [...velho.querySelectorAll("img")];
@@ -116,11 +122,38 @@
   };
   document.addEventListener("htmx:beforeSwap", e => {
     const alvo = e.detail.target;
+    // conteúdo que chega por fetch com esqueleto no lugar (cartão do R36S): entrega pelo kit (IX.entregar), sem salto
+    if (window.IX && alvo && alvo.querySelector && alvo.querySelector(":scope > .ix-esqueleto") && e.detail.xhr && e.detail.xhr.status === 200) {
+      e.detail.shouldSwap = false;
+      alvo.removeAttribute("aria-busy");
+      IX.entregar(alvo, b => { b.innerHTML = e.detail.serverResponse; if (window.htmx) htmx.process(b); });
+      return;
+    }
     if (!alvo || !alvo.matches || !alvo.matches("#status, #lista") || !e.detail.xhr || e.detail.xhr.status !== 200) return;
     e.detail.shouldSwap = false;
     mesclar(alvo, e.detail.serverResponse);
   });
   document.addEventListener("DOMContentLoaded", pulsoNoRelogio);
+
+  // ---- botão → progresso (kit IX): ações que demoram (pedir, validar chaves) mostram o andamento no próprio botão
+  // ([data-progresso] = rótulo) e terminam pelo resultado real: erro = resposta com .erro-msg / .ruim ou HTTP com falha
+  const progressos = new WeakMap();
+  document.addEventListener("htmx:beforeRequest", e => {
+    const elt = e.detail.elt;
+    if (!window.IX || !elt || !elt.matches || !elt.matches("form")) return;
+    const sub = e.detail.requestConfig && e.detail.requestConfig.triggeringEvent && e.detail.requestConfig.triggeringEvent.submitter;
+    const b = sub && sub.matches("[data-progresso]") ? sub : elt.querySelector("button[data-progresso]:not([type=button])");
+    if (!b || progressos.has(elt)) return;
+    progressos.set(elt, IX.progresso(b, { rotulo: b.dataset.progresso }));
+  });
+  document.addEventListener("htmx:afterRequest", e => {
+    const elt = e.detail.elt, p = elt && progressos.get(elt);
+    if (!p) return;
+    progressos.delete(elt);
+    const txt = (e.detail.xhr && e.detail.xhr.responseText) || "";
+    if (!e.detail.successful || /class="(erro-msg|ruim)"/.test(txt)) p.erro();
+    else p.ok(elt.querySelector("[data-progresso-ok]") ? elt.querySelector("[data-progresso-ok]").dataset.progressoOk : "✓ Pronto");
+  });
 
   // ---- card → página do jogo: a caixa do card vira a capa grande (View Transitions entre documentos)
   const nomear = c => { document.querySelectorAll(".caixa3d[style*='view-transition-name']").forEach(x => x.style.viewTransitionName = ""); if (c) c.style.viewTransitionName = "capa"; };
@@ -154,3 +187,15 @@
     e.viewTransition.finished.finally(() => { card.style.viewTransitionName = ""; });
   });
 })();
+
+// Coração do jogo (v0.13.0, kit do homelab): favorito (vermelho) e "já tenho" (verde) gravados por usuário.
+// O kit já trocou o aria-pressed; se o servidor recusar, volta como estava.
+document.addEventListener("ix:coracao", (e) => {
+  const b = e.target.closest(".ix-coracao[data-marca]");
+  if (!b) return;
+  const ligado = e.detail.marcado;
+  const corpo = new URLSearchParams({ tipo: b.dataset.marca, ligado: String(ligado) });
+  fetch(b.dataset.url, { method: "POST", body: corpo, credentials: "same-origin" })
+    .then((r) => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => { b.setAttribute("aria-pressed", String(!ligado)); b.title = "Não salvou — tente de novo"; });
+});

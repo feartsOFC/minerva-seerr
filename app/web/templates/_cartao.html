@@ -20,7 +20,7 @@
   </div>
   <span class="barrinha"><i :style="'width:' + Math.min(100, 100 * total / {{ espaco }}) + '%; --cor: var(--' + (total > {{ espaco }} ? 'vermelho' : 'amarelo') + ')'"></i></span>
   <div class="acoes">
-    <button class="botao" :disabled="n == 0 || total > {{ espaco }}">▶ Pedir o cartão</button>
+    <button class="botao" :disabled="n == 0 || total > {{ espaco }}" data-ix-ima data-progresso="Enviando" data-progresso-ok="✓ Cartão pedido">▶ Pedir o cartão</button>
     <span class="nota">Conta como 1 pedido do dia. Baixa só os arquivos escolhidos e entrega no seu PC fora do horário de ponta.</span>
   </div>
   <div id="cartao-erro"></div>

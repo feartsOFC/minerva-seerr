@@ -2,6 +2,35 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.13.0] — 18/12/2026
+
+### Novo
+- Interações do kit do homelab (**kit de interações v1.1.2**, cópia em `app/web/static/interacoes.{js,css}`, para
+  o projeto rodar fora do homelab). Só onde o elemento já existia:
+  - **Segurar para confirmar** (1,5 s) em Cancelar/Apagar pedido e em "Apagar chave" do RetroAchievements, no lugar
+    da janela de confirmação. Um clique rápido não faz nada e mostra "segure para confirmar".
+  - **Chaves liga/desliga** com amassada nos ajustes (aprovação do admin, fontes de capa), nas DLCs/atualizações da
+    página do jogo e em "Demos e betas". O formulário continua mandando os mesmos campos.
+  - **Marca deslizante** nas abas e nos filtros de plataforma; na troca de página a marca vai da aba antiga até a nova.
+  - **Esqueleto** no formato do conteúdo enquanto carrega: a lista do "Monte seu cartão" e o "carregando mais" do
+    catálogo (uma fileira de cards).
+  - **Progresso no botão** em Solicitar, Pedir o cartão, Testar conexão, Salvar e validar (IGDB/RetroAchievements) e
+    Atualizar agora/Forçar do indexador (este com a porcentagem real). Termina em ✓ ou ✗ pelo resultado.
+  - **Ímã** nos botões principais (Solicitar, Pedir o cartão, Entrar), só com mouse.
+  - **Inclinação pela velocidade** dos cards do catálogo ao rolar (página e faixa "Em alta").
+- **Coração** na página do jogo, por usuário: vermelho = **favorito**, verde = **já tenho** (os dois podem ficar
+  ligados). Enche com degradê ao marcar. Os cards mostram ♥ vermelho/verde nos jogos marcados, e o Explorar ganhou
+  os filtros **♥ Favoritos** e **♥ Já tenho** (o marcado por último aparece primeiro). Tabela nova `marcas`, criada
+  sozinha na primeira partida.
+- "Reduzir movimento" do aparelho desliga as animações; segurar para confirmar continua exigindo segurar.
+
+### Mudou
+- A atualização de 5 s das solicitações não troca um pedido enquanto alguém segura Cancelar/Apagar, e ignora o que o
+  kit põe nos botões (antes de comparar), para não recriar pedidos que não mudaram.
+
+### Corrigido
+- "Demos e betas" com "Todas" selecionado dava erro 422 (o link mandava `plataforma=` vazio).
+
 ## [0.12.2] — 14/12/2026
 
 ### Mudou

@@ -20,8 +20,9 @@
     {% if a360 %}<input type="hidden" name="a360" value="true">{% endif %}
     <span id="buscando" class="htmx-indicator">BUSCANDO…</span>
   </form>
-  <nav class="chips" aria-label="Plataformas">
-    <a class="chip" href="{{ base }}?q={{ q|q }}" aria-pressed="{{ 'true' if not plataforma and not x360 else 'false' }}">Todas</a>
+  <nav class="chips ix-pilulas" data-ix-pilula="cheia" aria-label="Plataformas">
+    <a class="chip" href="{{ base }}?q={{ q|q }}" aria-pressed="{{ 'true' if not plataforma and not x360 and not marca else 'false' }}">Todas</a>
+    {% if not r36s and not a360 %}<a class="chip marca fav" href="/?marca=favorito" aria-pressed="{{ 'true' if marca == 'favorito' else 'false' }}" title="Jogos que você marcou com o coração vermelho">♥ Favoritos</a><a class="chip marca tenho" href="/?marca=tenho" aria-pressed="{{ 'true' if marca == 'tenho' else 'false' }}" title="Jogos que você marcou como já tenho (coração verde)">♥ Já tenho</a>{% endif %}
     {% if not r36s and not a360 and n360 %}<a class="chip x360" href="/?x360=true&q={{ q|q }}" aria-pressed="{{ 'true' if x360 else 'false' }}" title="Jogos de Xbox clássico que rodam no Xbox 360 (lista oficial de retrocompatibilidade)">XBOX→360<b>{{ n360 }}</b></a>{% endif %}
     {% if a360 %}
     <span class="grupo" title="O 360 roda com o software dele mesmo">SEM MOD</span>
@@ -32,7 +33,7 @@
     {% for p in plats %}<a class="chip{% if p.nivel == 'parcial' %} parcial{% endif %}" href="{{ base }}?plataforma={{ p.id }}&q={{ q|q }}" aria-pressed="{{ 'true' if plataforma == p.id else 'false' }}" {% if p.nivel == 'parcial' %}title="Roda só parte dos jogos"{% endif %}>{{ p.curto }}{% if p.nivel == 'parcial' %}<i>~</i>{% endif %}<b>{{ p.jogos }}</b></a>{% endfor %}
     {% endif %}
     <a class="chip sorte" href="/surpresa?aba={{ aba }}&plataforma={{ plataforma or '' }}{% if x360 %}&x360=true{% endif %}&q={{ q|q }}" title="Abre um jogo ao acaso do que está na tela">↻ Surpreenda-me</a>
-    <label><input type="checkbox" {% if extras %}checked{% endif %} onchange="location.href='{{ base }}?extras='+(this.checked?'true':'false')+'&plataforma={{ plataforma or '' }}&q={{ q|q }}'"> Demos e betas</label>
+    <label><input type="checkbox" class="ix-sr" {% if extras %}checked{% endif %} onchange="location.href='{{ base }}?extras='+(this.checked?'true':'false')+'{% if plataforma %}&plataforma={{ plataforma }}{% endif %}&q={{ q|q }}'"><span class="ix-toggle"></span> Demos e betas</label>
   </nav>
   {% if x360 %}
   <p class="aviso-r36s"><b>Xbox clássico no Xbox 360</b> · só os {{ n360 }} jogos da lista oficial de retrocompatibilidade da Microsoft (fechada em 2007). O HD do 360 precisa dos arquivos de retrocompatibilidade. No 360 desbloqueado (BadAvatar, RGH/JTAG), converta o ISO para pasta com <code>extract-xiso</code> e abra o <code>default.xbe</code> pelo Aurora; no 360 original, só gravando o disco.</p>
@@ -54,11 +55,11 @@
   {% else %}
   <div class="rot"><b>EM ALTA</b><span>MAIS PEDIDOS · MAIS BEM AVALIADOS</span></div>
   {% endif %}
-  <div class="faixa">
+  <div class="faixa" data-ix-rolagem>
     {% for j in alta %}
-    <a class="card" href="/jogo/{{ j.id }}">
+    <a class="card" href="/jogo/{{ j.id }}" data-ix-inclina>
       {% call caixa(j) %}<span class="selo">{{ j.curto }}</span><span class="pos">{{ loop.index }}</span>{% if j.meu == 'pc' %}<span class="meu" title="Já foi entregue no seu PC">NO SEU PC</span>{% elif j.meu %}<span class="meu pedido" title="Você já pediu este jogo">PEDIDO</span>{% endif %}{% endcall %}
-      <h3>{{ j.titulo }}</h3>
+      <h3>{% if j.fav %}<i class="mc fav" title="Favorito">♥</i>{% endif %}{% if j.tenho %}<i class="mc tenho" title="Já tenho">♥</i>{% endif %}{{ j.titulo }}</h3>
       <div class="meta"><span>{{ j.ano or '' }}</span>{% if j.fonte == 'ra' and j.ra_jogadores %}<em title="Jogadores distintos no RetroAchievements">{{ j.ra_jogadores|votos }} JOGADORES</em>{% elif j.fonte == 'fora' and j.lb_votos %}<em title="Nota da comunidade LaunchBox: {{ '%.1f'|format(j.lb_nota or 0) }}/5">{{ j.lb_votos|votos }} VOTOS</em>{% elif j.nota %}<em>★ {{ '%.1f'|format(j.nota) }}</em>{% endif %}</div>
     </a>
     {% endfor %}
@@ -67,7 +68,7 @@
 {% endif %}
 
 <section class="p">
-  <div class="rot"><b>{{ 'RESULTADOS' if q else ('XBOX QUE RODA NO 360' if x360 else ('RODA NO XBOX 360' if a360 else 'TODOS OS JOGOS')) }}</b><span>A–Z</span></div>
+  <div class="rot">{% if marca %}<b>{{ 'SEUS FAVORITOS' if marca == 'favorito' else 'JÁ TENHO' }}</b><span>MARCADOS POR ÚLTIMO PRIMEIRO</span>{% else %}<b>{{ 'RESULTADOS' if q else ('XBOX QUE RODA NO 360' if x360 else ('RODA NO XBOX 360' if a360 else 'TODOS OS JOGOS')) }}</b><span>A–Z</span>{% endif %}</div>
   <div class="grade" id="grade">{% include "_cards.html" %}</div>
 </section>
 {% endblock %}

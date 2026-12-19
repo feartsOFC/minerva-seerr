@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS sessoes (
     criada_em  REAL,
     expira_em  REAL
 );
+-- coração do jogo (v0.13.0): favorito (vermelho) e "já tenho" (verde), por usuário
+CREATE TABLE IF NOT EXISTS marcas (
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    jogo_id    INTEGER NOT NULL,
+    tipo       TEXT NOT NULL CHECK (tipo IN ('favorito','tenho')),
+    em         REAL,
+    PRIMARY KEY (usuario_id, jogo_id, tipo)
+);
 """
 ITERACOES = 240_000
 SESSAO_DIAS = 30
@@ -37,6 +45,39 @@ SESSAO_DIAS = 30
 
 def preparar(con):
     con.executescript(ESQUEMA)
+
+
+MARCAS = ("favorito", "tenho")
+
+
+def marcar(con, usuario_id: int, jogo_id: int, tipo: str, ligado: bool):
+    """Liga/desliga o coração (favorito ou já tenho) de um jogo para o usuário."""
+    if tipo not in MARCAS:
+        raise ValueError("tipo de marca inválido")
+    if ligado:
+        con.execute("INSERT OR IGNORE INTO marcas(usuario_id, jogo_id, tipo, em) VALUES(?,?,?,?)",
+                    (usuario_id, jogo_id, tipo, time.time()))
+    else:
+        con.execute("DELETE FROM marcas WHERE usuario_id=? AND jogo_id=? AND tipo=?", (usuario_id, jogo_id, tipo))
+    con.commit()
+
+
+def marcas_de(con, usuario_id: int, jogo_ids) -> dict:
+    """{jogo_id: {"favorito", "tenho"}} só dos jogos marcados."""
+    ids = list(jogo_ids)
+    if not ids:
+        return {}
+    r = {}
+    for jid, tipo in con.execute(f"SELECT jogo_id, tipo FROM marcas WHERE usuario_id=? AND jogo_id IN "
+                                 f"({','.join('?' * len(ids))})", (usuario_id, *ids)):
+        r.setdefault(jid, set()).add(tipo)
+    return r
+
+
+def jogos_marcados(con, usuario_id: int, tipo: str, limite: int = 500) -> list[int]:
+    """Ids dos jogos com a marca, o mais recente primeiro."""
+    return [x[0] for x in con.execute("SELECT jogo_id FROM marcas WHERE usuario_id=? AND tipo=? ORDER BY em DESC LIMIT ?",
+                                      (usuario_id, tipo, limite))]
 
 
 def hash_senha(senha: str, sal: bytes | None = None) -> str:
