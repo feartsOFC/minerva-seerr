@@ -2,6 +2,12 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.13.1] — 19/12/2026
+
+### Corrigido
+- A tela de login mostra o ícone da Minerva na aba do navegador. Antes ela não declarava ícone, e o navegador pedia
+  `/favicon.ico`, que dava 404. Ela também passa a pedir o kit de interações com `?v=1.1.2`, a versão da cópia.
+
 ## [0.13.0] — 18/12/2026
 
 ### Novo

@@ -37,6 +37,11 @@ class TestWeb(unittest.TestCase):
         self.assertEqual((r.status_code, r.headers["location"]), (303, "/login"))
         self.assertIn("MINERVA", self.cliente().get("/login").text)
 
+    def test_login_tem_icone_da_aba(self):
+        # sem <link rel="icon"> o navegador pede /favicon.ico, que não existe (404)
+        html = self.cliente().get("/login").text
+        self.assertIn('<link rel="icon" href="data:image/svg+xml', html)
+
     def test_aba_r36s(self):
         cl = self.cliente("lucas", "senha-boa-2")
         r = cl.get("/r36s")
