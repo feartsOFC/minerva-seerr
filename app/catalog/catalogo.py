@@ -458,7 +458,8 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
     params: list = []
     grupos_q = busca.grupos(q)
     # busca tolerante: cada termo é um grupo de alternativas (romanos, siglas, sem acento) — ver busca.py.
-    # Alternativa longa casa em qualquer parte do nome do arquivo (FTS5 trigram); curta, como palavra do título.
+    # Alternativa longa casa em qualquer parte do nome do arquivo (FTS5 trigram) ou do título (no arcade o arquivo tem
+    # nome curto: "Dragon Breed" é dbreed.zip); curta, como palavra do título.
     for alts in grupos_q:
         longas = [x for x in alts if len(x) >= 3]
         curtas = [x for x in alts if len(x) < 3]
@@ -467,6 +468,9 @@ def listar_jogos(con, q: str = "", plataforma_id: int | None = None, incluir_ext
             conds.append("j.id IN (SELECT a.jogo_id FROM arquivos a WHERE a.id IN "
                          "(SELECT rowid FROM busca WHERE busca MATCH ?))")
             params.append(" OR ".join('"' + x.replace('"', '""') + '"' for x in longas))
+            for x in longas:
+                conds.append("instr(lower(j.titulo), ?) > 0")
+                params.append(x)
         for x in curtas:
             if x.isascii():
                 # instr (em C) descarta quase todos os títulos antes de chamar palavra() (Python, regex); só com

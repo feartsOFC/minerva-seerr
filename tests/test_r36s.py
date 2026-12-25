@@ -71,6 +71,14 @@ class TestArcade(unittest.TestCase):
         self.assertEqual([v["rotulo"] for v in j["versoes"]], ["NGM-2420 · kof98", "NGM-2420, alt board · kof98a"])
         self.assertEqual(j["principal"], "kof98")
 
+    def test_busca_pelo_titulo_quando_o_arquivo_tem_nome_curto(self):
+        achar = lambda q: [x["titulo"] for x in catalogo.listar_jogos(self.con, q=q)]
+        ssf2 = ["Super Street Fighter II: The New Challengers"]
+        self.assertEqual(achar("street fighter"), ssf2)       # o arquivo é ssf2.zip
+        self.assertEqual(achar("Super Street Fighter 2"), ssf2)
+        self.assertEqual(achar("ssf2"), ssf2)                 # o nome curto continua valendo
+        self.assertEqual(achar("street kof98"), [])           # continua exigindo todos os termos
+
     def test_versao_leva_pai_e_bios(self):
         j = self.jogo("The King of Fighters '98 - The Slugfest")
         pai, clone = j["versoes"]

@@ -2,6 +2,12 @@
 
 Formato: [SemVer](https://semver.org/lang/pt-BR/). Mais nova em cima.
 
+## [0.13.2] — 25/12/2026
+
+### Corrigido
+- A busca do catálogo também olha o título do jogo. Antes, palavras de 3 letras ou mais só eram procuradas no nome do
+  arquivo, e os jogos de arcade, que têm arquivo com nome abreviado (`ssf2.zip`), não apareciam pelo título.
+
 ## [0.13.1] — 19/12/2026
 
 ### Corrigido
